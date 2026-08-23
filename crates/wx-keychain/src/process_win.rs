@@ -9,8 +9,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-    TH32CS_SNAPPROCESS,
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
@@ -83,7 +82,9 @@ pub fn find_weixin_processes() -> Vec<WeixinProcess> {
 
 /// 进程工作集大小（字节），用于在多个 Weixin.exe 中识别主进程。
 pub fn process_memory_size(pid: u32) -> Option<u64> {
-    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::ProcessStatus::{
+        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
 
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() {
@@ -174,7 +175,8 @@ pub fn exe_product_version(path: &Path) -> Option<String> {
 
 /// 检查当前进程是否有权限读取目标进程内存（密钥提取的前置条件）。
 pub fn can_read_process_memory(pid: u32) -> bool {
-    let handle = unsafe { OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    let handle =
+        unsafe { OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() {
         return false;
     }
@@ -244,6 +246,8 @@ mod tests {
         assert!(roots
             .iter()
             .any(|r| r.ends_with(r"Documents\xwechat_files")));
-        assert!(roots.iter().any(|r| r == &Path::new(r"C:\Users\test\xwechat_files")));
+        assert!(roots
+            .iter()
+            .any(|r| r == &Path::new(r"C:\Users\test\xwechat_files")));
     }
 }

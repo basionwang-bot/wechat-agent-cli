@@ -200,9 +200,7 @@ pub fn scan_config_cipher<R: MemoryReader>(
             }
             let data_ptr = u64_le(&obj, 0x8);
             let data_len = u64_le(&obj, 0x10);
-            if data_len == 0
-                || data_len > BLOB_MAX
-                || !(0x10000..MAX_USER_ADDR).contains(&data_ptr)
+            if data_len == 0 || data_len > BLOB_MAX || !(0x10000..MAX_USER_ADDR).contains(&data_ptr)
             {
                 continue;
             }

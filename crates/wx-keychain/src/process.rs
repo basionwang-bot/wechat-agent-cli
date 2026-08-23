@@ -121,8 +121,8 @@ pub fn find_wechat_pid() -> Result<(u32, String), KeychainError> {
 #[cfg(windows)]
 pub fn find_wechat_pid() -> Result<(u32, String), KeychainError> {
     let proc = crate::process_win::find_weixin_process().ok_or(KeychainError::WeChatNotRunning)?;
-    let exe = crate::process_win::process_exe_path(proc.pid)
-        .ok_or(KeychainError::WeChatNotRunning)?;
+    let exe =
+        crate::process_win::process_exe_path(proc.pid).ok_or(KeychainError::WeChatNotRunning)?;
     let version = crate::process_win::exe_product_version(&exe)
         .ok_or_else(|| KeychainError::Other("failed to read version from Weixin.exe".into()))?;
     if !is_extraction_compatible(&version) {

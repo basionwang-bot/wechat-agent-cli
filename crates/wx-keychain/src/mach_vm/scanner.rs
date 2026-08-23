@@ -147,8 +147,7 @@ impl<R: MemoryReader + Sync> MemoryScanner<R> {
 
                         // 候选一：原始 32 字节窗口
                         for pos in 0..=(window.len() - 32) {
-                            let candidate: &[u8; 32] =
-                                window[pos..pos + 32].try_into().unwrap();
+                            let candidate: &[u8; 32] = window[pos..pos + 32].try_into().unwrap();
                             if wx_decrypt::validate_enc_key(first_page, candidate, salt, params)
                                 && seen.insert((*candidate, *salt))
                             {
@@ -676,11 +675,22 @@ mod tests {
     }
 
     fn build_first_page(enc_key: &[u8; 32], salt: &[u8; 16]) -> Vec<u8> {
-        build_first_page_with_plaintext(enc_key, salt, &vec![0u8; MACOS_4_1_7_31.page_size - MACOS_4_1_7_31.reserve - MACOS_4_1_7_31.salt_size])
+        build_first_page_with_plaintext(
+            enc_key,
+            salt,
+            &vec![
+                0u8;
+                MACOS_4_1_7_31.page_size - MACOS_4_1_7_31.reserve - MACOS_4_1_7_31.salt_size
+            ],
+        )
     }
 
     /// 构造一页带自定义明文内容的加密页一（明文前 16 字节应为 SQLite 头）。
-    fn build_first_page_with_plaintext(enc_key: &[u8; 32], salt: &[u8; 16], plaintext: &[u8]) -> Vec<u8> {
+    fn build_first_page_with_plaintext(
+        enc_key: &[u8; 32],
+        salt: &[u8; 16],
+        plaintext: &[u8],
+    ) -> Vec<u8> {
         use aes::cipher::{block_padding::NoPadding, BlockModeEncrypt, KeyIvInit};
         use hmac::{Hmac, Mac};
         use sha2::Sha512;
@@ -870,7 +880,11 @@ mod tests {
         let salt = [0x01u8; 16];
         let page = build_realistic_first_page(&enc_key, &salt);
 
-        assert!(wx_decrypt::quick_check_page1(&page, &enc_key, &MACOS_4_1_7_31));
+        assert!(wx_decrypt::quick_check_page1(
+            &page,
+            &enc_key,
+            &MACOS_4_1_7_31
+        ));
         assert!(!wx_decrypt::quick_check_page1(
             &page,
             &[0xCDu8; 32],

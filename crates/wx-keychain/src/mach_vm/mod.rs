@@ -96,8 +96,7 @@ pub fn capture_key_windows(
         let Ok(reader) = crate::win_mem::WindowsProcessReader::attach(*p) else {
             continue;
         };
-        if let Ok(results) = crate::win_config::scan_config_cipher(&reader, &db_salt_refs, params)
-        {
+        if let Ok(results) = crate::win_config::scan_config_cipher(&reader, &db_salt_refs, params) {
             if !results.is_empty() {
                 return aggregate_results(results, accounts);
             }

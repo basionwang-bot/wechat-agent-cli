@@ -1,138 +1,139 @@
 # wx-cli
 
-> 把微信变成 Agent 能读取、能搜索、能实时订阅的数据源。
+> 让你的微信本地数据，以可控、可搜索、可供 Agent 使用的方式留在你自己的电脑上。
 
-wx-cli 直接读取 Mac 上的微信本地数据，让你和 Agent 都能访问自己的聊天记录、联系人、群聊和媒体消息。数据默认留在本机，不需要上传聊天数据库，也不依赖云端导出。
+`wx-cli` 是面向 macOS 与 Windows 的本地命令行工具。它读取你**有权访问**的微信本地数据，提供搜索、会话查询、跨会话时间线、媒体处理、实时监听与本地 REST API；你不需要把聊天数据库上传到云端，也不需要做一次性导出。
 
-## 它能做什么
+| 本地优先 | Agent 就绪 | 隐私边界 |
+| --- | --- | --- |
+| 数据库、密钥与缓存默认只在本机 | CLI、JSON、REST API、SSE 与项目内置 Skills | 从最小范围查询开始，支持隐藏联系人与群聊 |
 
-- **读取微信本地数据库**：按联系人、群聊、时间范围和消息类型查询历史消息。
-- **搜索全部聊天记录**：从所有会话中查关键词，快速找回客户需求、承诺、文件和讨论结论。
-- **一次读取跨会话时间线**：按时间范围取得所有会话的新消息，适合记忆补全、归档和日报任务。
-- **实时订阅新消息**：用命令行持续监听，或通过 SSE 把新消息实时推给 Agent 和其他程序。
-- **导出与处理内容**：把会话导出为 JSON 或文本，并读取图片、语音、视频等媒体内容。
-- **让 Agent 直接使用**：项目自带 Agent Skill，Claude Code、Codex、Cursor 等工具安装后就知道怎样查询和订阅微信。
-- **提供稳定的本地服务**：REST API 可供个人助理、自动化任务、工作流和多个 Agent 共同使用。
-- **保护不想暴露的内容**：可隐藏指定联系人、群聊、标签或群成员，查询和订阅时自动过滤。
+> [!IMPORTANT]
+> 仅处理你本人有权访问的微信数据。密钥、解密缓存、媒体文件和导出内容都属于敏感数据：不要提交到 Git、粘贴到聊天中，或上传给第三方服务。
 
-## 你可以基于它在微信上做什么
+## 你能用它做什么
 
-wx-cli 提供了最关键的两样东西：完整的历史上下文，以及持续发生的实时消息。把它接给 Agent 后，你可以基于这个项目在微信上做任何事，例如：
+| 场景 | 能力 |
+| --- | --- |
+| 找回一段对话 | 按联系人、群聊、时间范围、消息类型查询；全局关键词搜索 |
+| 给 Agent 补全上下文 | 按时间取得跨会话消息时间线，或持续订阅新消息 |
+| 做个人知识库与跟进 | 提取待办、承诺、线索、项目动态与客户上下文 |
+| 处理聊天里的内容 | 定位一条已下载附件，解密图片、提取语音、读取视频与文件元数据 |
+| 接入自己的程序 | 本机 REST API、SSE 事件流与结构化 JSON 输出 |
+| 控制暴露范围 | 隐藏指定联系人、群聊、标签或群成员；默认查询自动过滤 |
 
-- 给 Agent 建立长期微信记忆，自动维护联系人画像和关系上下文；
-- 从聊天里识别待办、承诺、商机、风险和需要跟进的人；
-- 做个人或团队的微信搜索、知识库、CRM、客服和销售助手；
-- 自动生成日报、周报、客户纪要、对账线索和项目进展；
-- 监听关键词或关键联系人，在重要消息出现时触发提醒和工作流；
-- 结合你已有的 Agent 操作或消息发送能力，实现自动回复、业务办理和端到端协作。
+```text
+WeChat（本机） → wx-cli（本机） → CLI / JSON / REST API / SSE → 你选择接入的 Agent 或程序
+```
 
-它不是只用来“导出聊天记录”的工具，而是微信之上的 Agent 能力层。
-
-## 为什么对 Agent 友好
-
-- 自带可直接安装的 Skill，不需要每次重新教 Agent 命令和数据格式；
-- 命令行、JSON、REST API 和实时事件订阅覆盖查询与持续运行两类任务；
-- 长驻服务可复用已打开的数据库，适合高频查询和定时记忆任务；
-- 所有能力都以本地数据为中心，便于控制隐私边界。
+这不是把微信“搬上云”的工具，而是为你自己的本机工作流提供一层可审计的数据能力。
 
 ## 支持范围
 
-- **平台**：macOS（arm64 / Apple Silicon）、Windows（x64，详见「Windows 使用说明」）
-- **WeChat 版本**：4.1.7.x / 4.1.8.x，以及实验性支持的 4.1.12.x。4.1.12 的密钥提取必须通过数据库首页 HMAC 校验后才会保存，校验失败即安全退出。
+| 平台 | 架构 | 微信版本 | 密钥提取方式 |
+| --- | --- | --- | --- |
+| macOS | Apple Silicon（arm64） | 4.1.7.x、4.1.8.x；4.1.12.x 为实验性支持 | 默认使用临时微信影子副本与 LLDB；不修改官方 App |
+| Windows | x64 | 4.1.12.x（`Weixin.exe`）；4.0.x 可回退经典扫描 | 扫描运行时 `Config.Cipher` 对象；无需调试器或重登 |
 
-## 前置条件
+4.1.12 的候选密钥必须通过数据库首页 HMAC 校验才会保存；校验失败会安全退出，不会写入错误密钥。
 
-默认的 `key extract` **不需要关闭 SIP，也不需要 sudo**。它会在 wx-cli 缓存中创建一个临时的 WeChat 影子副本，只给副本加入本地调试权限；捕获完成后自动删除副本并重新打开 `/Applications/WeChat.app`。官方应用的文件和 Tencent 签名不会被修改。
+> [!NOTE]
+> macOS 预编译版本见 [Releases](https://github.com/basionwang-bot/wechat-agent-cli/releases/latest)。Windows 目前请从源码构建；核心链路已接入，但仍建议在你的实际微信版本与环境中先运行 `doctor` 验证。
 
-旧版 `key scan` 直接扫描官方进程内存，仍然要求 SIP 关闭；4.1.x 推荐使用默认的 `key extract`。
+## 快速开始
 
-`key extract`（LLDB 方式）还需要：
-
-1. `sudo DevToolsSecurity -enable`
-2. `sudo dscl . -append /Groups/_developer GroupMembership $USER`
-3. `xcode-select --install`（提供 `lldb` 和 `python3`）
-
-## Windows 使用说明
-
-Windows 版（x64）已实现与 macOS 版相同的核心链路：密钥提取、解密、查询、搜索、导出、监听、HTTP API。差异与注意事项如下。
-
-### 支持范围与原理差异
-
-- **WeChat 版本**：4.1.12.x（进程名 `Weixin.exe`）
-- **密钥提取**：Windows 4.1+ 不在内存中缓存明文密钥，wx-cli 使用 `Config.Cipher` 运行时对象扫描（定位 WCDB 配置对象、解 XOR 掩码、HMAC 校验），**不需要调试器、不需要退出重登、不需要管理员权限**（同用户进程直接可读）。老版本微信（4.0.x）自动回退到经典内存扫描链。
-- `key extract` 与 `key scan` 在 Windows 上是同一入口：直接跑只读内存扫描。
-
-### 从源码构建（Windows）
-
-```powershell
-# 1. 安装 Rust（MSVC 工具链）与 VS 2022（含 C++ 生成工具）
-winget install Rustlang.Rustup
-
-# 2. SQLCipher 需要 OpenSSL：安装 Shining Light OpenSSL Dev 版，
-#    或解压到任意目录后设置两个环境变量
-$env:OPENSSL_LIB_DIR = 'C:\OpenSSL-Win64\lib\VC\x64\MD'
-$env:OPENSSL_INCLUDE_DIR = 'C:\OpenSSL-Win64\include'
-
-# 3. 构建（audio 特性默认关闭，见下）
-cargo build --release --no-default-features
-```
-
-构建产物是 `target\release\wx-cli.exe`。动态链接 OpenSSL 时需把 `libcrypto-4-x64.dll` 放到 `wx-cli.exe` 同目录（或加入 PATH）。
-
-### Windows 特有说明
-
-- **audio 特性（语音转 MP3/OGG）**：依赖 silk-rs（bindgen 需要 libclang）。默认关闭；安装 LLVM 后可加 `--features audio` 开启。
-- **doctor**：检查 Weixin.exe 运行状态、版本、数据目录（含 `%APPDATA%\Tencent\xwechat\config\*.ini` 里配置的非默认保存位置）、进程内存读取权限。
-- **server stop**：Windows 没有 SIGTERM，停止守护进程等价于强杀，状态文件残留由下次启动自动清理。
-- **WX_CLI_HOME**：设置该环境变量后，所有状态目录（config/cache/state/logs）都落在其下，便于便携使用和集成测试（全平台生效）。
-- **密钥文件**：`%APPDATA%\wx-cli\keys.toml`，Windows 无 0600 权限语义，请注意用户目录的访问控制。
-
-## 安装
-
-### 从 Release 下载（推荐）
-
-前往 [Releases](https://github.com/basionwang-bot/wechat-agent-cli/releases/latest) 下载预编译二进制（macOS arm64），或使用命令行：
+### macOS：安装并检查环境
 
 ```bash
-# 下载最新 release
+# 从 Release 下载 macOS arm64 二进制
 curl -fSL "$(curl -fsSL https://api.github.com/repos/basionwang-bot/wechat-agent-cli/releases/latest \
   | grep -o '"browser_download_url": "[^"]*macos-arm64[^"]*"' \
   | cut -d'"' -f4)" -o wx-cli.tar.gz
 tar xzf wx-cli.tar.gz
-
-# 安装到 PATH
 mkdir -p ~/.local/bin
 mv wx-cli ~/.local/bin/
 chmod +x ~/.local/bin/wx-cli
-wx-cli --version
+
+# 建议在首次读取前先检查
+wx-cli doctor
+wx-cli status
 ```
 
-### 从源码构建
+从源码构建也可以：
 
 ```bash
-# 需要 Rust 工具链（rustup 安装即可）
 cargo build --release
+./target/release/wx-cli doctor
 ```
 
-编译产物位于 `target/release/wx-cli`。
+### Windows：从源码构建
 
-### 部署二进制
+Windows 需要 Rust 的 MSVC 工具链与 Visual Studio 2022 C++ 生成工具。SQLCipher 依赖 OpenSSL；安装开发版 OpenSSL 后，按你的安装路径设置变量：
+
+```powershell
+winget install Rustlang.Rustup
+
+$env:OPENSSL_LIB_DIR = 'C:\OpenSSL-Win64\lib\VC\x64\MD'
+$env:OPENSSL_INCLUDE_DIR = 'C:\OpenSSL-Win64\include'
+
+# 语音功能默认关闭，避免 silk-rs / libclang 依赖
+cargo build --release --no-default-features
+.\target\release\wx-cli.exe doctor
+```
+
+`libcrypto-4-x64.dll` 需要与 `wx-cli.exe` 同目录，或位于 `PATH` 中。安装 LLVM 后，可用 `--features audio` 启用语音转 MP3/OGG。
+
+### 第一次读取：先知道会发生什么
 
 ```bash
-mkdir -p ~/.local/bin
-cp target/release/wx-cli ~/.local/bin/wx-cli
-chmod +x ~/.local/bin/wx-cli
-
-# 确保 PATH 包含该目录
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-source ~/.zshrc
-
-wx-cli --version
+wx-cli key extract --timeout 120
+wx-cli key list
+wx-cli sessions --limit 10
 ```
 
-### 让 Codex 直接使用（推荐）
+- **macOS**：默认流程会启动一个临时、可丢弃的微信影子副本，并在完成后重新打开官方微信；仅修改缓存中的副本，不修改 `/Applications/WeChat.app`。它可能要求配置 LLDB、Python、`DevToolsSecurity` 与 `_developer` 组，先以 `wx-cli doctor` 的结果为准。
+- **Windows**：`key extract` 与 `key scan` 都是只读内存扫描入口。通常同用户进程可直接读取；若 `doctor` 提示没有读取进程内存的权限，再以管理员身份运行。
 
-这是面向普通用户最短的路径：克隆仓库后，用 Codex 桌面版打开该文件夹，或在文件夹中运行 `codex`。仓库内置的 `.agents/skills/wx-cli` 会被 Codex 自动发现；不需要另装 Skill 管理器。
+## 最常用的命令
+
+```bash
+# 先定位范围
+wx-cli sessions --limit 10
+wx-cli contacts --search 张三
+
+# 读与找
+wx-cli query 张三 --limit 20
+wx-cli query 周末爬山群 --type text
+wx-cli search "合同" --limit 20
+wx-cli query 张三 --since 1772600000 --until 1772700000
+
+# 结构化结果与增量处理
+wx-cli query 张三 --format json --limit 50
+wx-cli query 张三 --after-sort-seq 1773421188000 --limit 20
+wx-cli watch --poll --poll-ms 3000
+
+# 导出、媒体与附件
+wx-cli export 张三 -o /tmp/export --all --format json
+wx-cli decode-image input.dat -d <account_data_dir> -o output.png
+wx-cli attachment "项目群" --server-id <server_id>
+```
+
+| 命令 | 说明 |
+| --- | --- |
+| `status` / `doctor` | 查看微信、账号、缓存与环境条件 |
+| `key extract` / `key list` | 提取并检查数据库密钥 |
+| `sessions` / `contacts` | 查看最近会话、搜索联系人 |
+| `query` / `search` | 查询单个会话、搜索所有会话 |
+| `export` | 导出一个明确指定的会话 |
+| `attachment` | 仅定位一条已下载附件，不复制、不批量扫描 |
+| `watch` | 监听新消息；支持轮询或文件事件模式 |
+| `server run` | 启动默认仅监听 `127.0.0.1:9100` 的本地 API |
+
+所有查询命令加 `--format json` 都会返回结构化结果；JSON 写入 stdout，诊断信息写入 stderr，方便在脚本或 Agent 中消费。
+
+## 给 Codex 与其他 Agent 使用
+
+克隆仓库后，用 Codex 打开该目录，或从目录中启动 Codex：
 
 ```bash
 git clone https://github.com/basionwang-bot/wechat-agent-cli.git
@@ -140,203 +141,120 @@ cd wechat-agent-cli
 codex
 ```
 
-然后直接对 Codex 说：
+仓库内置两项 Agent Skills，会被支持开放 Agent Skills 格式的工具自动发现：
 
-> 使用 `$wx-cli` 帮我完成首次检查和初始化。先检查环境和隐私边界，再在需要重启微信或修改系统权限前征求我的确认。
+| Skill | 用途 | 关键边界 |
+| --- | --- | --- |
+| `$wx-cli` | 初始化、查询、搜索、解密与订阅本机微信数据 | 首次读取前检查环境；不主动扩大查询范围 |
+| `$wx-content-reader` | 读取用户明确选中的一篇公众号文章或一个已下载附件 | 读取正文或附件前单独征得同意；不批量导出聊天 |
 
-Codex 会在仓库内构建 `wx-cli`、运行环境检查，并在首次读取前说明所需操作。请准备好 Rust 工具链（`cargo --version` 可检查）；若尚未安装，Codex 会说明安装步骤。也可以在 Codex 中打开 **Skills** 后手动选择 `wx-cli`。
+推荐从这句开始：
 
-**隐私与授权：** 仅处理你本人有权访问的微信数据。数据库密钥、解密缓存、媒体与导出内容默认仅保留在本机；不要将它们提交到 Git、粘贴到聊天中或上传给第三方。首次 `key extract` 会临时启动一个微信影子副本并重新打开微信，Codex 应在执行前征得你的确认。
+> 使用 `$wx-cli` 帮我完成首次检查和初始化。先检查环境和隐私边界；涉及重启微信、修改系统权限或读取聊天内容前先征求我的确认。
 
-本仓库的 Skill 同样遵循开放 Agent Skills 格式；其他支持该格式的编码 Agent 可按各自的本地 Skill 目录安装使用。
+要读取群内一篇公众号文章或附件时，先让 Agent 显示最小候选信息，再以标题与 `server_id` 选中一条。例如：
 
-### 让 Codex 读取群内公众号文章和附件
+> 使用 `$wx-content-reader` 在“项目群”最近 7 天的消息中，找出我指定的文章或文件；先只显示候选标题和 `server_id`，等我选择后再读取。
 
-仓库还提供独立的 `$wx-content-reader` Skill。它保持 `wx-cli` 只做本机微信数据定位；只有在你明确选中一条消息后，才让 Codex 阅读公众号正文或已下载的文档附件。
-
-例如，可以对 Codex 说：
-
-> 使用 `$wx-content-reader` 在“项目群”最近 7 天的消息中，帮我找到我指定的公众号文章或文件；先只显示候选标题和 `server_id`，等我选择后再读取和总结。
-
-处理流程是：Codex 先用最小范围的 `wx-cli query` 定位一条消息；对公众号文章先显示标题、摘要和原始 URL，并在联网打开正文前再次征求同意；对附件则只接受一个明确的 `server_id`，通过以下命令取得已下载文件的本地路径，不复制或导出整个群聊：
+## 本地服务与实时订阅
 
 ```bash
-wx-cli query "<群聊或会话>" --around-server-id <server_id> --context 0 --limit 1 --format json
-wx-cli attachment "<群聊或会话>" --server-id <server_id>
+# 默认仅本机访问
+wx-cli server run
+wx-cli server status
+wx-cli server stop
+
+# 只有明确需要局域网 / 远程访问时才这样启动，并务必设置令牌
+wx-cli server run --host 0.0.0.0 --token <secret>
 ```
 
-如果附件还没有在微信中下载，第二条命令会停止并提示先在微信下载。PDF、Word、Excel、PPT、TXT 等内容在读取前，Codex 会提醒其内容将进入你正在使用的 AI 服务上下文，并等待确认。该 Skill 不使用 `--all`、`--show-hidden`、批量导出或公网监听，也不会发送消息或修改微信数据。
+可用端点包括：
 
-## 使用
-
-### 1. 检查环境
-
-```bash
-wx-cli doctor       # 检查 SIP 兼容性、DevToolsSecurity、_developer 组、LLDB/python3
-wx-cli status       # 查看 WeChat 运行状态和所有账号密钥/缓存状态
+```text
+GET /api/v1/health
+GET /api/v1/sessions
+GET /api/v1/contacts
+GET /api/v1/messages
+GET /api/v1/timeline
+GET /api/v1/search
+GET /api/v1/media
+GET /api/v1/events    # SSE
 ```
 
-### 2. 提取密钥
+`/api/v1/timeline?since=<unix>&until=<unix>` 适合在一个明确时间段内读取跨会话消息，避免让调用方逐会话反复拉取。已启动本地服务时，`sessions`、`contacts`、`query` 与 `search` 会默认复用它；可用 `--no-server` 强制本地直查，或以 `--server-only` 强制只走服务。
 
-```bash
-# LLDB hook + 临时影子副本提取密钥；SIP 可保持开启
-wx-cli key extract --timeout 120
+## 隐私、范围与存储
 
-# 仅当官方 App 已可调试或 SIP 已关闭时，才跳过影子副本
-wx-cli key extract --direct --timeout 120
+### 先缩小，再读取
 
-# 查看已保存的密钥
-wx-cli key list
-```
+优先使用 `sessions --limit 10`、`contacts --search <关键词>` 或有上限的 `query` 来确认目标。除非用户明确要求，不要使用 `--all`、`--show-hidden`、批量 `export`，也不要把服务暴露到公网。
 
-`key extract` 通过 LLDB hook 捕获 PBKDF2 调用获取账号级 passphrase，并用目标数据库首页 HMAC 校验；验证成功后才保存。影子副本位于 wx-cli 缓存内，流程结束即删除。
+### 隐藏联系人与群聊
 
-手动设置密钥：
-
-```bash
-wx-cli key set <account> <64-hex-key>          # 数据库密钥
-wx-cli key set-image <account> <image-key>     # 图片密钥
-```
-
-### 3. 解密数据库
-
-```bash
-wx-cli decrypt                # 自动解密到缓存目录
-wx-cli decrypt --incremental  # 增量解密（只处理变化的文件）
-
-# 手动指定路径和密钥
-wx-cli decrypt -k <64位hex密钥> -d /path/to/xwechat_files/<account_dir> -o /tmp/decrypted
-```
-
-### 4. 查询聊天记录
-
-```bash
-wx-cli sessions --limit 10             # 最近会话
-wx-cli contacts --search 张三           # 搜索联系人
-wx-cli query 张三 --limit 20            # 查某人的消息
-wx-cli search 周末 --limit 20           # 全局关键词搜索
-wx-cli query 张三 --type text           # 按消息类型过滤
-wx-cli query 周末爬山群                  # 群聊消息
-wx-cli export 张三 -o /tmp/export --all --format json  # 导出会话
-wx-cli watch --poll --poll-ms 3000      # 实时监听新消息
-```
-
-如果本机已启动 `server run` 服务，查询命令会自动复用 REST API（默认探测 `http://127.0.0.1:9100`）。可用 `--no-server` 强制本地查询，或 `--server-only` 强制远程。
-
-### 5. 媒体解密
-
-```bash
-wx-cli decode-image input.dat -d <account_data_dir> -o output.png     # 解密图片
-wx-cli decode-image /path/to/dat_dir/ -d <account_data_dir> -o /tmp/  # 批量解密
-wx-cli media extract-voice --media-dir <dir> <svr_id> -o voice.mp3    # 提取语音（需 ffmpeg）
-wx-cli media decrypt-video encrypted.bin --seed 2105122989 -o video.mp4  # 解密视频号视频
-```
-
-### 6. HTTP API 服务
-
-```bash
-wx-cli server run                              # 启动（默认 127.0.0.1:9100）
-wx-cli server run --host 0.0.0.0 --token mysecret  # 远程访问（必须设 token）
-wx-cli server status                           # 查看状态
-wx-cli server stop                             # 停止
-wx-cli server restart                          # 重启
-```
-
-REST 端点：`/api/v1/health`、`/api/v1/sessions`、`/api/v1/contacts`、`/api/v1/messages`、`/api/v1/timeline`、`/api/v1/search`、`/api/v1/media`、`/api/v1/events`（SSE）。
-
-`/api/v1/media` 的图片响应会通过 `X-Wechat-Media-Quality: full|thumbnail` 标明本机返回的是完整图还是缩略图；服务始终优先选择本机已经下载的高清/原图。
-
-会话与联系人 JSON 在本地数据库有记录时会返回可选的 `avatar_url`，可用于展示个人或群聊头像；没有头像字段的旧数据库会省略该值。
-
-其中 `/api/v1/timeline?since=<unix>&until=<unix>` 可在一次请求中读取时间范围内所有会话的消息，适合 Agent 记忆补全、归档和批处理，避免逐会话反复调用。
-
-所有查询命令加 `--format json` 可获取 JSON 格式输出。
-
-## 命令一览
-
-| 命令 | 说明 |
-|------|------|
-| `wx-cli status` | 查看 WeChat 运行状态 |
-| `wx-cli doctor` | 检查环境（SIP 等） |
-| `wx-cli key extract` | LLDB hook 提取密钥 |
-| `wx-cli key list` | 查看已保存密钥 |
-| `wx-cli key set <account> <key>` | 手动设置密钥 |
-| `wx-cli key set-image <account> <image-key>` | 手动设置图片密钥 |
-| `wx-cli decrypt` | 解密数据库 |
-| `wx-cli sessions` | 最近会话列表 |
-| `wx-cli contacts --search <名字>` | 搜索联系人 |
-| `wx-cli query <联系人>` | 查询消息 |
-| `wx-cli attachment <talker> --server-id <id>` | 定位一条已下载附件（不复制） |
-| `wx-cli search <关键词>` | 全局搜索 |
-| `wx-cli export <联系人>` | 导出会话 |
-| `wx-cli watch` | 实时监听新消息 |
-| `wx-cli decode-image <路径>` | 解密图片 |
-| `wx-cli media extract-voice` | 提取语音 |
-| `wx-cli media decrypt-video` | 解密视频号视频 |
-| `wx-cli server run` | 启动 HTTP API 服务 |
-| `wx-cli server status/stop/restart` | 管理服务 |
-| `wx-cli paths` | 查看所有数据路径 |
-| `wx-cli info <db>` | 查看数据库加密状态 |
-
-## Contact Hiding
-
-按账号隐藏指定联系人、群聊或带特定标签的联系人。启用后，查询、导出、监控等命令默认应用隐藏规则（全文搜索除外）。
-
-配置文件：`~/Library/Application Support/wx-cli/config/settings.toml`
+按账号配置隐藏规则后，查询、导出与监控默认会过滤这些内容：
 
 ```toml
 [accounts."<account_id>"]
-ignore_contacts = ["wxid_xxx", "12345@chatroom"]
+ignore_contacts = ["wxid_private", "12345@chatroom"]
 ignore_tags = ["同事", "客户"]
 ```
 
-本地命令支持 `--show-hidden` 忽略隐藏规则查看完整结果。`search` 当前不会自动应用隐藏配置。
+配置文件位置由 `wx-cli paths` 给出。`--show-hidden` 会绕过隐藏规则，应该只在明确授权时使用；当前 `search` 不会自动套用该配置。
 
-## 文件路径
+### 本机文件
 
-| 类别 | 路径（macOS） | 用途 | 可删除？ |
-|------|---------------|------|----------|
-| Config | `~/Library/Application Support/wx-cli/config/` | 密钥、设置 | 否（先备份） |
-| Cache | `~/Library/Caches/wx-cli/` | 解密后数据库 | 可（重新 decrypt） |
-| State | `~/Library/Application Support/wx-cli/state/` | 服务运行时元数据 | 可 |
-| Logs | `~/Library/Logs/wx-cli/` | 服务日志 | 可 |
-| Temp | `$TMPDIR/wx-cli/` | 密钥提取临时文件 | 可 |
+使用 `wx-cli paths` 查看当前平台上的 config、cache、state、logs 与临时目录。`WX_CLI_HOME` 可将这些状态目录统一放到指定位置，便于测试、便携部署与隔离多个环境。
 
-使用 `wx-cli paths` 查看所有路径。清理缓存：`rm -rf ~/Library/Caches/wx-cli/`。
+> [!CAUTION]
+> 密钥、解密数据库、媒体与导出物默认只应留在本机。不要把它们提交进仓库，也不要为图省事绑定到 `0.0.0.0` 后暴露在没有访问控制的网络中。
 
-## 项目结构
+## 媒体与附件
 
+```bash
+wx-cli decode-image input.dat -d <account_data_dir> -o output.png
+wx-cli media extract-voice --media-dir <dir> <server_id> -o voice.mp3
+wx-cli media decrypt-video encrypted.bin --seed <seed> -o video.mp4
+wx-cli attachment "项目群" --server-id <server_id>
 ```
-wx-cli/
-├── crates/
-│   ├── wx-decrypt/     # 核心解密库（KDF、逐页解密、整库解密）
-│   ├── wx-keychain/    # 密钥提取（LLDB hook）与本地存储
-│   ├── wx-cli/         # CLI 入口
-│   ├── wx-db/          # 数据库查询（联系人、消息、会话、群聊）
-│   ├── wx-media/       # 媒体解密（图片、语音、视频）
-│   ├── wx-monitor/     # 实时消息监听与增量监控
-│   ├── wx-context/     # 账号解析、解密缓存、联系人解析
-│   └── wx-paths/       # 平台路径管理
+
+`attachment` 只接受已解析的会话和精确 `server_id`。它只返回已下载文件的本地路径与元数据，不扫描整个聊天记录，也不复制附件；如果微信尚未下载该文件，会提示你先在微信中下载。
+
+## 开发与验证
+
+```bash
+cargo fmt --check
+cargo test --workspace
+cargo build --release
+```
+
+项目采用 Rust workspace：
+
+```text
+crates/
+├── wx-cli/        # 命令行入口、HTTP 服务与守护进程管理
+├── wx-context/    # 账号解析、缓存、可见性与联系人解析
+├── wx-db/         # 联系人、会话、消息与全文检索
+├── wx-decrypt/    # KDF、逐页解密与数据库验证
+├── wx-keychain/   # macOS / Windows 密钥提取与本地密钥存储
+├── wx-media/      # 图片、语音与视频媒体处理
+├── wx-monitor/    # 实时消息监听
+└── wx-paths/      # 跨平台路径与运行时目录
 ```
 
 ## 常见问题
 
-### `key extract` 超时
+### `key extract` 失败或超时
 
-- 确认 WeChat 已弹出登录界面并完成登录
-- 增加超时：`--timeout 300`
-- 检查日志：`$TMPDIR/wx-cli/lldb/wechat_lldb_output.txt`（密钥行会被脱敏）
+先执行 `wx-cli doctor` 与 `wx-cli status`。macOS 上按 `doctor` 的建议检查 LLDB、Python、`DevToolsSecurity` 和 `_developer` 组；Windows 上确认 `Weixin.exe` 正在运行、版本受支持、数据目录可找到，并在需要时以管理员身份重试。
 
-### 调试权限 / DevToolsSecurity 报错
+### 解密后的数据库无法打开
 
-默认影子模式允许 SIP 保持开启。先运行 `wx-cli doctor`，确认 DevToolsSecurity、`_developer` 组、LLDB 和 Python 均通过。只有旧版 `key scan` 或显式 `key extract --direct` 仍被官方 hardened runtime 拒绝时，才需要改用默认影子模式；无需进入恢复模式。
+运行 `wx-cli key list` 确认密钥已保存，再用 `wx-cli info <db>` 检查数据库状态。对于 4.1.12，HMAC 校验失败通常表示微信加密布局已变化；不要继续使用未验证的密钥。
 
-### 解密后数据库无法打开
+### 如何安全地开放 HTTP API？
 
-- `wx-cli key list` 确认密钥正确
-- `wx-cli info <db>` 检查文件是否为加密状态
-- 确认 WeChat 版本在 4.1.7.x、4.1.8.x 或实验性支持的 4.1.12.x 范围内。若 4.1.12 的 HMAC 校验失败，说明加密布局已变化，不应继续使用该密钥。
+默认保持 `127.0.0.1`。只有确实需要其他设备访问时才加 `--host 0.0.0.0`，并且必须设置高强度 `--token`；不要将没有令牌的服务暴露到网络。
 
-## 致谢
+## 许可证与致谢
 
-本项目基于 [pandorafuture/wx-cli](https://github.com/pandorafuture/wx-cli) 发展而来，并继续按 MIT 许可证发布；原始版权与许可证声明保留在 [LICENSE](LICENSE)。
+本项目基于 [pandorafuture/wx-cli](https://github.com/pandorafuture/wx-cli) 发展，继续按 MIT 许可证发布。原始版权与许可证声明保留在 [LICENSE](LICENSE)。

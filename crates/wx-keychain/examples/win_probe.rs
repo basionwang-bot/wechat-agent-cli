@@ -24,7 +24,8 @@ fn main() {
     // 2. 找进程 + 附加
     let proc = wx_keychain::process_win::find_weixin_process().expect("Weixin.exe not running");
     eprintln!("[probe] pid = {}", proc.pid);
-    let reader = wx_keychain::win_mem::WindowsProcessReader::attach(proc.pid).expect("attach failed");
+    let reader =
+        wx_keychain::win_mem::WindowsProcessReader::attach(proc.pid).expect("attach failed");
 
     // 3. 区域统计
     let regions = reader.rw_regions().expect("rw_regions failed");

@@ -34,3 +34,11 @@ jobs:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      # silk-rs requires libclang; Windows keeps audio opt-in.
+      - run: cargo test --workspace --no-default-features

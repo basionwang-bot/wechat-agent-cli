@@ -16,9 +16,9 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::System::Threading::{
     CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess, GetExitCodeProcess,
     InitializeProcThreadAttributeList, TerminateProcess, UpdateProcThreadAttribute,
-    WaitForSingleObject, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
-    EXTENDED_STARTUPINFO_PRESENT, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION,
-    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    WaitForSingleObject, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT,
+    LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    STARTF_USESTDHANDLES, STARTUPINFOEXW,
 };
 
 pub struct SpawnedProcess {
@@ -249,6 +249,9 @@ mod tests {
         assert_eq!(quote_arg("has space"), "\"has space\"");
         assert_eq!(quote_arg(""), "\"\"");
         assert_eq!(quote_arg("a\"b"), "\"a\\\"b\"");
-        assert_eq!(quote_arg("C:\\path with space\\"), "\"C:\\path with space\\\\\"");
+        assert_eq!(
+            quote_arg("C:\\path with space\\"),
+            "\"C:\\path with space\\\\\""
+        );
     }
 }

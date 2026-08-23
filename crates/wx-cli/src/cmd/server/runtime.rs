@@ -157,9 +157,7 @@ pub fn terminate_pid(pid: u32) -> Result<(), Box<dyn std::error::Error>> {
     // 注意：TerminateProcess 是强杀，worker 不会走优雅退出清理；
     // 状态文件残留由下次启动时的 stale 检测兜底。
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, TerminateProcess, PROCESS_TERMINATE,
-    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 
     let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
     if handle.is_null() {
