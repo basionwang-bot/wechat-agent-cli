@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Features
+
+- **Windows support (x64)** — Port the full pipeline to Windows WeChat 4.x (`Weixin.exe`): key extraction, decryption, queries, search, export, watch, and the HTTP API server. Key extraction uses a read-only `Config.Cipher` runtime-object scan (no debugger, no re-login, no admin rights required) on WeChat 4.1+, with automatic fallback to the classic memory-scan chain for 4.0.x clients
+- **`WX_CLI_HOME` override** — Redirect all state directories (config/cache/state/logs) to a single root for portable installs and integration tests
+
+### Platform notes
+
+- Windows builds use `--no-default-features` by default; the `audio` feature (voice transcoding via silk-rs) additionally requires libclang
+- `doctor` on Windows checks the Weixin.exe process, version, data-directory detection (including the custom path from `%APPDATA%\Tencent\xwechat\config\*.ini`), and process-memory readability
+
 ## [0.7.4] - 2026-07-22
 
 ### Features

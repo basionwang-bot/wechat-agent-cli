@@ -37,7 +37,7 @@ wx-cli 提供了最关键的两样东西：完整的历史上下文，以及持�
 
 ## 支持范围
 
-- **平台**：macOS（arm64 / Apple Silicon）
+- **平台**：macOS（arm64 / Apple Silicon）、Windows（x64，详见「Windows 使用说明」）
 - **WeChat 版本**：4.1.7.x / 4.1.8.x，以及实验性支持的 4.1.12.x。4.1.12 的密钥提取必须通过数据库首页 HMAC 校验后才会保存，校验失败即安全退出。
 
 ## 前置条件
@@ -51,6 +51,41 @@ wx-cli 提供了最关键的两样东西：完整的历史上下文，以及持�
 1. `sudo DevToolsSecurity -enable`
 2. `sudo dscl . -append /Groups/_developer GroupMembership $USER`
 3. `xcode-select --install`（提供 `lldb` 和 `python3`）
+
+## Windows 使用说明
+
+Windows 版（x64）已实现与 macOS 版相同的核心链路：密钥提取、解密、查询、搜索、导出、监听、HTTP API。差异与注意事项如下。
+
+### 支持范围与原理差异
+
+- **WeChat 版本**：4.1.12.x（进程名 `Weixin.exe`）
+- **密钥提取**：Windows 4.1+ 不在内存中缓存明文密钥，wx-cli 使用 `Config.Cipher` 运行时对象扫描（定位 WCDB 配置对象、解 XOR 掩码、HMAC 校验），**不需要调试器、不需要退出重登、不需要管理员权限**（同用户进程直接可读）。老版本微信（4.0.x）自动回退到经典内存扫描链。
+- `key extract` 与 `key scan` 在 Windows 上是同一入口：直接跑只读内存扫描。
+
+### 从源码构建（Windows）
+
+```powershell
+# 1. 安装 Rust（MSVC 工具链）与 VS 2022（含 C++ 生成工具）
+winget install Rustlang.Rustup
+
+# 2. SQLCipher 需要 OpenSSL：安装 Shining Light OpenSSL Dev 版，
+#    或解压到任意目录后设置两个环境变量
+$env:OPENSSL_LIB_DIR = 'C:\OpenSSL-Win64\lib\VC\x64\MD'
+$env:OPENSSL_INCLUDE_DIR = 'C:\OpenSSL-Win64\include'
+
+# 3. 构建（audio 特性默认关闭，见下）
+cargo build --release --no-default-features
+```
+
+构建产物是 `target\release\wx-cli.exe`。动态链接 OpenSSL 时需把 `libcrypto-4-x64.dll` 放到 `wx-cli.exe` 同目录（或加入 PATH）。
+
+### Windows 特有说明
+
+- **audio 特性（语音转 MP3/OGG）**：依赖 silk-rs（bindgen 需要 libclang）。默认关闭；安装 LLVM 后可加 `--features audio` 开启。
+- **doctor**：检查 Weixin.exe 运行状态、版本、数据目录（含 `%APPDATA%\Tencent\xwechat\config\*.ini` 里配置的非默认保存位置）、进程内存读取权限。
+- **server stop**：Windows 没有 SIGTERM，停止守护进程等价于强杀，状态文件残留由下次启动自动清理。
+- **WX_CLI_HOME**：设置该环境变量后，所有状态目录（config/cache/state/logs）都落在其下，便于便携使用和集成测试（全平台生效）。
+- **密钥文件**：`%APPDATA%\wx-cli\keys.toml`，Windows 无 0600 权限语义，请注意用户目录的访问控制。
 
 ## 安装
 

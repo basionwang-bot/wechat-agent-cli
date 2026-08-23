@@ -158,6 +158,8 @@ fn reopen_all_pooled_picks_up_changes() {
     assert_eq!(result.items.len(), 2);
 }
 
+// Windows 不允许删除仍被连接池打开的文件，该场景在 Windows 上不成立。
+#[cfg(not(windows))]
 #[test]
 fn pooled_query_works_after_shard_file_removed() {
     let dir = create_fixture();

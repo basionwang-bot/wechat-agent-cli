@@ -36,12 +36,28 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tower-http = { version = "0.6", features = ["cors", "fs"] }
 tower = { version = "0.5", features = ["util"] }
-libc = "0.2"
 lru = "0.12"
 rayon = "1"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3"
+
+# silk-rs 的 bindgen 需要 libclang；Windows 暂以 --no-default-features 关闭 audio，
+# 故 dev 依赖也不引入（语音相关测试由 feature = "audio" 门控）
+[target.'cfg(not(windows))'.dev-dependencies]
 silk-rs = "0.2"
 
 [build-dependencies]

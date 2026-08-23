@@ -76,7 +76,18 @@ fn read_uin_no_ilink_dir() {
     let tmp = tempfile::tempdir().unwrap();
     let data_dir = tmp.path().join("wxid_test_ab12");
     std::fs::create_dir_all(&data_dir).unwrap();
-    assert!(read_uin(&data_dir).is_err());
+
+    // Windows 版 read_uin 会兜底读 %APPDATA% 的真实 ilink 目录；
+    // 用 WX_CLI_HOME 便携模式隔离系统状态，确保这里断言的是"确实找不到"
+    let original = std::env::var("WX_CLI_HOME").ok();
+    std::env::set_var("WX_CLI_HOME", tmp.path());
+    let result = read_uin(&data_dir);
+    match original {
+        Some(v) => std::env::set_var("WX_CLI_HOME", v),
+        None => std::env::remove_var("WX_CLI_HOME"),
+    }
+
+    assert!(result.is_err());
 }
 
 #[test]

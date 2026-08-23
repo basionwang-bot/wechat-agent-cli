@@ -8,6 +8,34 @@ use crate::params::CryptoParams;
 type HmacSha512 = Hmac<Sha512>;
 type Aes256CbcDec = cbc::Decryptor<aes::Aes256>;
 
+/// 快速页一检查：用候选密钥 AES-256-CBC 解密页一第一个密文块，
+/// 看是否得到 `"SQLite format 3\0"` 文件头。
+///
+/// 只做一次 AES 单块解密，比完整 HMAC 校验快两个数量级左右，
+/// 用于全内存暴力扫描时的候选预过滤；命中后仍需走 [`crate::validate_enc_key`]
+/// 做完整 HMAC 确认。
+pub fn quick_check_page1(first_page: &[u8], enc_key: &[u8; 32], params: &CryptoParams) -> bool {
+    use aes::cipher::{BlockCipherDecrypt, KeyInit};
+
+    if first_page.len() < params.page_size {
+        return false;
+    }
+    let iv_start = params.page_size - params.reserve;
+    let iv: &[u8; 16] = match first_page[iv_start..iv_start + params.iv_size].try_into() {
+        Ok(v) => v,
+        Err(_) => return false,
+    };
+    let mut block = [0u8; 16];
+    block.copy_from_slice(&first_page[params.salt_size..params.salt_size + 16]);
+
+    let cipher = aes::Aes256::new(enc_key.into());
+    cipher.decrypt_block((&mut block).into());
+    for (b, iv_byte) in block.iter_mut().zip(iv.iter()) {
+        *b ^= iv_byte;
+    }
+    &block == b"SQLite format 3\0"
+}
+
 /// Verify HMAC for a page and decrypt it.
 ///
 /// `page_num` is 0-indexed. The HMAC includes the 1-indexed page number as LE u32.

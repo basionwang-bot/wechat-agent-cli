@@ -1,3 +1,4 @@
+#[cfg(not(windows))]
 use std::time::Duration;
 
 use crate::util::{lookup_or_resolve_nickname, parse_hex_key_32};
@@ -9,6 +10,16 @@ fn redact_secret(secret: &str) -> String {
     format!("{}…{}", &secret[..4], &secret[secret.len() - 4..])
 }
 
+/// Windows 没有 LLDB hook 的等价物；内存扫描就是提取方式。
+#[cfg(windows)]
+pub async fn cmd_key_extract(
+    _timeout_secs: u64,
+    _direct: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    cmd_key_scan()
+}
+
+#[cfg(not(windows))]
 pub async fn cmd_key_extract(
     timeout_secs: u64,
     direct: bool,
@@ -124,6 +135,21 @@ pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
         .into());
     }
 
+    cmd_key_scan_inner()
+}
+
+/// Windows：内存扫描即提取方式，先跑前置检查（进程/版本/数据目录/读内存权限）。
+#[cfg(windows)]
+pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
+    eprintln!("Running pre-flight checks...");
+    wx_keychain::preflight_checks()?;
+    eprintln!("  All checks passed.");
+
+    cmd_key_scan_inner()
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn cmd_key_scan_inner() -> Result<(), Box<dyn std::error::Error>> {
     // Find WeChat process (PID + version only).
     let (pid, version) = wx_keychain::find_wechat_pid()?;
     eprintln!("Found WeChat PID {} (v{})", pid, version);
@@ -141,7 +167,10 @@ pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
 
     // Scan process memory.
     eprintln!("Scanning WeChat process memory...");
+    #[cfg(target_os = "macos")]
     let results = wx_keychain::capture_key_mach(pid, &accounts, &wx_decrypt::MACOS_4_1_7_31)?;
+    #[cfg(windows)]
+    let results = wx_keychain::capture_key_windows(pid, &accounts, &wx_decrypt::MACOS_4_1_7_31)?;
 
     // Count total pairs across all results
     let total_pairs: usize = results
@@ -205,9 +234,9 @@ pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
-    Err("key scan is only supported on macOS".into())
+    Err("key scan is only supported on macOS and Windows".into())
 }
 
 pub fn cmd_key_list() -> Result<(), Box<dyn std::error::Error>> {

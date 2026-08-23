@@ -105,6 +105,7 @@ pub fn remove_runtime_state(ap: &AppPaths) -> Result<(), Box<dyn std::error::Err
     }
 }
 
+#[cfg(unix)]
 pub fn pid_is_running(pid: u32) -> bool {
     let result = unsafe { libc::kill(pid as i32, 0) };
     if result == 0 {
@@ -113,12 +114,35 @@ pub fn pid_is_running(pid: u32) -> bool {
     std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
+#[cfg(windows)]
+pub fn pid_is_running(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // STILL_ACTIVE (minwinbase.h)
+    const STILL_ACTIVE: u32 = 259;
+
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        // ERROR_INVALID_PARAMETER 说明进程不存在；权限不足等其他错误按存活处理
+        return unsafe { GetLastError() } != ERROR_INVALID_PARAMETER;
+    }
+    let mut exit_code: u32 = 0;
+    let ok = unsafe { GetExitCodeProcess(handle, &mut exit_code) };
+    unsafe {
+        CloseHandle(handle);
+    }
+    ok != 0 && exit_code == STILL_ACTIVE
+}
+
 pub fn pid_matches_managed_worker(pid: u32, worker_id: &str) -> bool {
     process_command_line(pid)
         .map(|command| command.contains("server _worker") && command.contains(worker_id))
         .unwrap_or(false)
 }
 
+#[cfg(unix)]
 pub fn terminate_pid(pid: u32) -> Result<(), Box<dyn std::error::Error>> {
     let result = unsafe { libc::kill(pid as i32, libc::SIGTERM) };
     if result == 0 {
@@ -128,9 +152,57 @@ pub fn terminate_pid(pid: u32) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+#[cfg(windows)]
+pub fn terminate_pid(pid: u32) -> Result<(), Box<dyn std::error::Error>> {
+    // 注意：TerminateProcess 是强杀，worker 不会走优雅退出清理；
+    // 状态文件残留由下次启动时的 stale 检测兜底。
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+    };
+
+    let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
+    if handle.is_null() {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    let ok = unsafe { TerminateProcess(handle, 1) };
+    unsafe {
+        CloseHandle(handle);
+    }
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
 fn process_command_line(pid: u32) -> Option<String> {
     let output = Command::new("ps")
         .args(["-o", "command=", "-p", &pid.to_string()])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let command = String::from_utf8(output.stdout).ok()?;
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+#[cfg(windows)]
+fn process_command_line(pid: u32) -> Option<String> {
+    // Windows 没有 ps；用系统自带的 PowerShell 查 WMI 拿完整命令行
+    let output = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            &format!("(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"),
+        ])
         .output()
         .ok()?;
     if !output.status.success() {

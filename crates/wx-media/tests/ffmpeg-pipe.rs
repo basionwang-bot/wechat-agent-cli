@@ -1,3 +1,10 @@
+//! ffmpeg/ffprobe 管道行为测试。
+//!
+//! 假工具是一个直接执行的 Python 脚本（依赖 shebang），Windows 的
+//! CreateProcess 无法直接执行脚本文件，故整个文件只在非 Windows 平台编译；
+//! 管道排空逻辑本身是跨平台代码，由 unix CI 覆盖。
+#![cfg(not(windows))]
+
 use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};

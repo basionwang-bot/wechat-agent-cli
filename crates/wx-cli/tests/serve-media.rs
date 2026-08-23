@@ -209,6 +209,7 @@ fn serve_media_wxgf_hevc_returns_png_when_ffmpeg_is_available() {
     assert_eq!(&response.body[..8], b"\x89PNG\r\n\x1a\n");
 }
 
+#[cfg(feature = "audio")]
 #[test]
 fn serve_media_dispatch_voice_returns_ogg_by_default() {
     if !wx_media::ffmpeg_available() {
@@ -225,6 +226,7 @@ fn serve_media_dispatch_voice_returns_ogg_by_default() {
     assert!(!response.body.is_empty());
 }
 
+#[cfg(feature = "audio")]
 #[test]
 fn serve_media_dispatch_voice_mp3_returns_audio_mpeg() {
     if !wx_media::ffmpeg_available() {
@@ -241,6 +243,7 @@ fn serve_media_dispatch_voice_mp3_returns_audio_mpeg() {
     assert!(!response.body.is_empty());
 }
 
+#[cfg(feature = "audio")]
 #[test]
 fn serve_media_voice_ogg_without_ffmpeg_returns_actionable_415() {
     let server = spawn_test_server_with_env(&[("FFMPEG_PATH", "/definitely-missing-ffmpeg")]);
@@ -254,6 +257,7 @@ fn serve_media_voice_ogg_without_ffmpeg_returns_actionable_415() {
     assert!(body.contains("server_id=3002"), "{body}");
 }
 
+#[cfg(feature = "audio")]
 #[test]
 fn serve_media_voice_mp3_without_ffmpeg_returns_actionable_415() {
     let server = spawn_test_server_with_env(&[("FFMPEG_PATH", "/definitely-missing-ffmpeg")]);
@@ -366,6 +370,7 @@ fn spawn_test_server_with_setup(envs: &[(&str, &str)], hidden_contacts: &[&str])
             runtime_root.to_str().expect("runtime root utf8"),
         ])
         .env("HOME", fixture.path())
+        .env("WX_CLI_HOME", fixture.path())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     for (key, value) in envs {
@@ -1140,9 +1145,17 @@ fn xor_bytes(data: &[u8], key: u8) -> Vec<u8> {
     data.iter().map(|byte| byte ^ key).collect()
 }
 
+#[cfg(feature = "audio")]
 fn sample_silk() -> Vec<u8> {
     let pcm = vec![0_u8; 24_000 / 1_000 * 40 * 2];
     silk_rs::encode_silk(pcm, 24_000, 24_000, true).expect("encode silk")
+}
+
+/// 无 audio 特性时的占位语音数据（语音转码测试本身由 feature 门控，
+/// 这里只需保证夹具数据库结构完整）。
+#[cfg(not(feature = "audio"))]
+fn sample_silk() -> Vec<u8> {
+    b"fake-silk-payload".to_vec()
 }
 
 fn create_encrypted_db(

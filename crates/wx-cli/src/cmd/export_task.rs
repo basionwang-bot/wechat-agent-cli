@@ -1033,6 +1033,8 @@ fn apply_tags(stats: &mut MediaStats, tags: &[TaskTag]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // 仅语音相关测试用到（audio 关闭时未使用）
+    #[cfg(feature = "audio")]
     use std::sync::Arc;
 
     #[test]

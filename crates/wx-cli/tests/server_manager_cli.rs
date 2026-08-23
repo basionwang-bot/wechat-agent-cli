@@ -192,10 +192,9 @@ fn stale_runtime_state_is_reported_and_recovered() {
     assert_runtime_success(&run, &runtime_root);
 
     let status = server_status_json(&runtime_root);
-    let pid = status["pid"].as_u64().expect("pid in status") as i32;
-    let kill_result = unsafe { libc::kill(pid, libc::SIGKILL) };
-    assert_eq!(kill_result, 0, "kill stale pid");
-    wait_for_pid_exit(pid as u32);
+    let pid = status["pid"].as_u64().expect("pid in status") as u32;
+    assert!(kill_process(pid), "kill stale pid");
+    wait_for_pid_exit(pid);
 
     let stale = server_status_json(&runtime_root);
     assert_eq!(stale["status"], "stale");
@@ -352,11 +351,38 @@ fn assert_runtime_success(output: &std::process::Output, runtime_root: &Path) {
     panic!("{output:?}\nworker stderr log:\n{log}");
 }
 
+#[cfg(unix)]
+fn kill_process(pid: u32) -> bool {
+    unsafe { libc::kill(pid as i32, libc::SIGKILL) == 0 }
+}
+
+#[cfg(windows)]
+fn kill_process(pid: u32) -> bool {
+    Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/F", "/T"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+#[cfg(unix)]
+fn pid_alive(pid: u32) -> bool {
+    unsafe { libc::kill(pid as i32, 0) == 0 }
+}
+
+#[cfg(windows)]
+fn pid_alive(pid: u32) -> bool {
+    Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
+        .unwrap_or(false)
+}
+
 fn wait_for_pid_exit(pid: u32) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        let alive = unsafe { libc::kill(pid as i32, 0) == 0 };
-        if !alive {
+        if !pid_alive(pid) {
             return;
         }
         thread::sleep(Duration::from_millis(50));

@@ -56,6 +56,22 @@ impl AppPaths {
     ///
     /// Under `sudo`, resolves the original user's home via `SUDO_USER` + `getpwnam`.
     pub fn new() -> Result<Self, PathsError> {
+        // 便携/测试模式：设置 WX_CLI_HOME 时，所有状态目录都落在其下
+        //（config/cache/state/logs 子目录）。优先级最高，全平台生效。
+        if let Ok(root) = std::env::var("WX_CLI_HOME") {
+            if !root.is_empty() {
+                let root = PathBuf::from(root);
+                return Ok(Self {
+                    home: root.clone(),
+                    config_root: root.join("config"),
+                    cache_root: root.join("cache"),
+                    state_root: root.join("state"),
+                    logs_root: root.join("logs"),
+                    runtime_root_override: None,
+                });
+            }
+        }
+
         let home = sudo::resolve_real_home()?;
         let dirs = PlatformBaseDirs::resolve(&home)?;
 

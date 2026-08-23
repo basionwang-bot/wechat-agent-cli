@@ -4,16 +4,24 @@ pub mod lldb;
 pub mod mach_vm;
 pub mod nickname;
 pub mod process;
+#[cfg(windows)]
+pub mod process_win;
 pub mod script;
 #[cfg(target_os = "macos")]
 pub mod shadow;
 pub mod store;
+#[cfg(windows)]
+pub mod win_config;
+#[cfg(windows)]
+pub mod win_mem;
 
 pub use account_id::AccountId;
 pub use error::KeychainError;
 pub use lldb::{capture_key, capture_key_from_app, CaptureResult};
 #[cfg(target_os = "macos")]
 pub use mach_vm::{capture_key_mach, MachCaptureResult};
+#[cfg(windows)]
+pub use mach_vm::{capture_key_windows, MachCaptureResult};
 pub use nickname::resolve_nickname;
 pub use process::config_dir;
 pub use process::detect_active_account;
@@ -196,6 +204,7 @@ pub fn check_binary(name: &'static str, version_flag: &str) -> PreflightCheck {
 }
 
 /// 运行所有前置条件检查，返回结果列表。
+#[cfg(not(windows))]
 pub fn all_preflight_checks() -> Vec<PreflightCheck> {
     vec![
         check_sip_shadow_compatible(),
@@ -204,6 +213,85 @@ pub fn all_preflight_checks() -> Vec<PreflightCheck> {
         check_binary("lldb", "--version"),
         check_binary("python3", "-V"),
     ]
+}
+
+/// Windows 版前置条件检查：进程、版本、数据目录、内存读取权限。
+#[cfg(windows)]
+pub fn all_preflight_checks() -> Vec<PreflightCheck> {
+    let proc = crate::process_win::find_weixin_process();
+
+    let running = PreflightCheck {
+        name: "Weixin.exe running",
+        passed: proc.is_some(),
+        detail: match &proc {
+            Some(p) => format!("running (pid {})", p.pid),
+            None => "Weixin.exe is not running".into(),
+        },
+        fix_cmd: if proc.is_some() {
+            None
+        } else {
+            Some("启动微信 (Weixin.exe) 并登录".into())
+        },
+    };
+
+    let version = proc
+        .and_then(|p| crate::process_win::process_exe_path(p.pid))
+        .and_then(|exe| crate::process_win::exe_product_version(&exe));
+    let version_ok = version
+        .as_deref()
+        .map(crate::process::is_extraction_compatible)
+        .unwrap_or(false);
+    let version_check = PreflightCheck {
+        name: "WeChat version",
+        passed: version_ok,
+        detail: match &version {
+            Some(v) => format!("v{v}"),
+            None => "unknown (WeChat not running?)".into(),
+        },
+        fix_cmd: if version_ok {
+            None
+        } else {
+            Some("需要 4.1.7 / 4.1.8 / 4.1.12 系列版本".into())
+        },
+    };
+
+    let data_root = crate::process::wechat_data_roots()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|p| crate::process::is_xwechat_files_root(p));
+    let data_check = PreflightCheck {
+        name: "xwechat_files found",
+        passed: data_root.is_some(),
+        detail: match &data_root {
+            Some(p) => p.display().to_string(),
+            None => "not found (config ini / Documents / USERPROFILE)".into(),
+        },
+        fix_cmd: if data_root.is_some() {
+            None
+        } else {
+            Some("确认微信「设置 → 文件管理」中的保存位置".into())
+        },
+    };
+
+    let can_read = proc
+        .map(|p| crate::process_win::can_read_process_memory(p.pid))
+        .unwrap_or(false);
+    let memory_check = PreflightCheck {
+        name: "process memory readable",
+        passed: can_read,
+        detail: if can_read {
+            "OpenProcess(PROCESS_VM_READ) OK".into()
+        } else {
+            "cannot open Weixin.exe for memory read".into()
+        },
+        fix_cmd: if can_read {
+            None
+        } else {
+            Some("用管理员权限重新运行 wx-cli".into())
+        },
+    };
+
+    vec![running, version_check, data_check, memory_check]
 }
 
 /// Pre-flight checks before key extraction.
@@ -215,6 +303,7 @@ pub fn all_preflight_checks() -> Vec<PreflightCheck> {
 pub fn preflight_checks() -> Result<(), KeychainError> {
     for check in all_preflight_checks() {
         if !check.passed {
+            #[cfg(not(windows))]
             return Err(match check.name {
                 "SIP" => KeychainError::Other(check.detail),
                 "DevToolsSecurity" => KeychainError::DevToolsSecurityDisabled,
@@ -228,6 +317,11 @@ pub fn preflight_checks() -> Result<(), KeychainError> {
                 "python3" => KeychainError::Python3NotFound,
                 _ => KeychainError::Other(check.detail),
             });
+            #[cfg(windows)]
+            return Err(KeychainError::Other(match &check.fix_cmd {
+                Some(fix) => format!("{}: {} — {fix}", check.name, check.detail),
+                None => format!("{}: {}", check.name, check.detail),
+            }));
         }
     }
     Ok(())

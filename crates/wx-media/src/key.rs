@@ -51,10 +51,15 @@ fn extract_wxid_from_data_dir(data_dir: &Path) -> Result<String, MediaError> {
 /// ├── app_data/radium/ilink/<hash>/kvcomm/config.ini
 /// └── xwechat_files/<wxid_xxx_XXXX>/   ← data_dir
 /// ```
+/// On Windows, the equivalent lives under `%APPDATA%\Tencent\xwechat`:
+/// ```text
+/// %APPDATA%\Tencent\xwechat\radium\ilink\<hash>\kvcomm\config.ini
+/// ```
 ///
-/// This function tries two locations:
+/// This function tries these locations:
 /// 1. `<data_dir>/app_data/radium/ilink/` (for tests / alternative layouts)
 /// 2. `<data_dir>/../../app_data/radium/ilink/` (standard macOS layout)
+/// 3. `%APPDATA%\Tencent\xwechat\radium\ilink\` (standard Windows layout)
 ///
 /// When multiple accounts exist under ilink, the `account_suffix` (e.g. `ab12`
 /// from `wxid_xxx_ab12`) is used to match the correct subdirectory.
@@ -63,7 +68,8 @@ pub fn read_uin(data_dir: &Path) -> Result<String, MediaError> {
         extract_account_suffix(data_dir.file_name().and_then(|n| n.to_str()).unwrap_or(""));
 
     // Candidate ilink directories (in priority order)
-    let candidates = [
+    #[allow(unused_mut)] // Windows 分支会 push 额外候选
+    let mut candidates = vec![
         data_dir.join("app_data").join("radium").join("ilink"),
         data_dir
             .join("..")
@@ -72,6 +78,21 @@ pub fn read_uin(data_dir: &Path) -> Result<String, MediaError> {
             .join("radium")
             .join("ilink"),
     ];
+
+    // Windows 布局：%APPDATA%\Tencent\xwechat\radium\ilink
+    // 便携/测试模式（WX_CLI_HOME）下跳过，避免读取真实系统状态
+    #[cfg(windows)]
+    if std::env::var_os("WX_CLI_HOME").is_none_or(|v| v.is_empty()) {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            candidates.push(
+                std::path::PathBuf::from(appdata)
+                    .join("Tencent")
+                    .join("xwechat")
+                    .join("radium")
+                    .join("ilink"),
+            );
+        }
+    }
 
     for ilink_dir in &candidates {
         if !ilink_dir.is_dir() {
