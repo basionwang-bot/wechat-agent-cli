@@ -140,7 +140,9 @@ fn lookup_message(
         .items
         .into_iter()
         .find(|message| message.server_id == server_id)
-        .ok_or_else(|| format!("message not found for talker={talker}, server_id={server_id}").into())
+        .ok_or_else(|| {
+            format!("message not found for talker={talker}, server_id={server_id}").into()
+        })
 }
 
 fn download_required_error(talker: &str, server_id: i64) -> String {
