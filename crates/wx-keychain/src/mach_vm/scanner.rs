@@ -382,7 +382,7 @@ impl<R: MemoryReader + Sync> MemoryScanner<R> {
             let mut offset = 0usize;
 
             while offset < region_len {
-                if found_count.load(Ordering::Relaxed) as usize >= refs.len() {
+                if found_count.load(Ordering::Relaxed) >= refs.len() {
                     return; // 所有账号的密钥都已找到，提前收工
                 }
                 let read_len = CHUNK_SIZE.min(region_len - offset);
