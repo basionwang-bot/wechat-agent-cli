@@ -1,3 +1,4 @@
+pub mod attachment;
 pub mod contacts;
 pub mod db_dev;
 pub mod decode_image;

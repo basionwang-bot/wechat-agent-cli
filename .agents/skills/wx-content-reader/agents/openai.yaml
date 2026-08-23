@@ -1,0 +1,8 @@
+interface:
+  display_name: "微信内容阅读"
+  short_description: "经明确授权后读取一条公众号链接或本机已下载附件并提炼要点"
+  brand_color: "#07C160"
+  default_prompt: "使用 $wx-content-reader 帮我定位并阅读我明确选中的一条微信文章链接或附件。"
+
+policy:
+  allow_implicit_invocation: true

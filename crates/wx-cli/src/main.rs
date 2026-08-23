@@ -254,6 +254,23 @@ enum Commands {
         #[command(flatten)]
         server: ServerRoutingArgs,
     },
+    /// Locate one downloaded attachment without copying or exporting it
+    Attachment {
+        /// Talker wxid/chatroom ID, or a uniquely resolvable contact name
+        talker: String,
+        /// Exact server_id of the file message
+        #[arg(long)]
+        server_id: i64,
+        /// WeChat data directory (auto-detect if omitted)
+        #[arg(short, long)]
+        data_dir: Option<PathBuf>,
+        /// Account directory name or base account ID
+        #[arg(long)]
+        account: Option<String>,
+        /// 32-byte hex key (overrides KeyStore lookup)
+        #[arg(short, long)]
+        key: Option<String>,
+    },
     /// Export a conversation to TXT or JSON with media files
     Export {
         /// Contact name, wxid, or chatroom ID
@@ -698,6 +715,13 @@ async fn main() {
             show_hidden,
             server.into(),
         ),
+        Commands::Attachment {
+            talker,
+            server_id,
+            data_dir,
+            account,
+            key,
+        } => cmd::attachment::cmd_attachment(&talker, server_id, data_dir, account, key),
         Commands::Export {
             contact,
             output,

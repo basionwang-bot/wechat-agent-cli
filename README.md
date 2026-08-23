@@ -115,6 +115,23 @@ Codex 会在仓库内构建 `wx-cli`、运行环境检查，并在首次读取�
 
 本仓库的 Skill 同样遵循开放 Agent Skills 格式；其他支持该格式的编码 Agent 可按各自的本地 Skill 目录安装使用。
 
+### 让 Codex 读取群内公众号文章和附件
+
+仓库还提供独立的 `$wx-content-reader` Skill。它保持 `wx-cli` 只做本机微信数据定位；只有在你明确选中一条消息后，才让 Codex 阅读公众号正文或已下载的文档附件。
+
+例如，可以对 Codex 说：
+
+> 使用 `$wx-content-reader` 在“项目群”最近 7 天的消息中，帮我找到我指定的公众号文章或文件；先只显示候选标题和 `server_id`，等我选择后再读取和总结。
+
+处理流程是：Codex 先用最小范围的 `wx-cli query` 定位一条消息；对公众号文章先显示标题、摘要和原始 URL，并在联网打开正文前再次征求同意；对附件则只接受一个明确的 `server_id`，通过以下命令取得已下载文件的本地路径，不复制或导出整个群聊：
+
+```bash
+wx-cli query "<群聊或会话>" --around-server-id <server_id> --context 0 --limit 1 --format json
+wx-cli attachment "<群聊或会话>" --server-id <server_id>
+```
+
+如果附件还没有在微信中下载，第二条命令会停止并提示先在微信下载。PDF、Word、Excel、PPT、TXT 等内容在读取前，Codex 会提醒其内容将进入你正在使用的 AI 服务上下文，并等待确认。该 Skill 不使用 `--all`、`--show-hidden`、批量导出或公网监听，也不会发送消息或修改微信数据。
+
 ## 使用
 
 ### 1. 检查环境
@@ -214,6 +231,7 @@ REST 端点：`/api/v1/health`、`/api/v1/sessions`、`/api/v1/contacts`、`/api
 | `wx-cli sessions` | 最近会话列表 |
 | `wx-cli contacts --search <名字>` | 搜索联系人 |
 | `wx-cli query <联系人>` | 查询消息 |
+| `wx-cli attachment <talker> --server-id <id>` | 定位一条已下载附件（不复制） |
 | `wx-cli search <关键词>` | 全局搜索 |
 | `wx-cli export <联系人>` | 导出会话 |
 | `wx-cli watch` | 实时监听新消息 |
