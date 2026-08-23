@@ -1,2 +1,16 @@
 /target
 .DS_Store
+
+# Never commit private WeChat data, keys, decrypted databases, or exports.
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.key
+/decrypted/
+/exports/
+/wx-cli-*.tar.gz

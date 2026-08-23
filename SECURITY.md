@@ -12,7 +12,7 @@
 If you discover a security vulnerability in wx-cli, please report it responsibly:
 
 1. **Do NOT open a public issue.**
-2. Use [GitHub Private Vulnerability Reporting](https://github.com/pandorafuture/wx-cli/security/advisories/new) to submit your report.
+2. Use [GitHub Private Vulnerability Reporting](https://github.com/basionwang-bot/wechat-agent-cli/security/advisories/new) to submit your report.
 3. Include steps to reproduce, affected versions, and potential impact.
 
 You should receive an acknowledgment within 48 hours. We will work with you to understand the issue and coordinate a fix before any public disclosure.

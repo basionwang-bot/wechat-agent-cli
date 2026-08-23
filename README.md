@@ -56,11 +56,11 @@ wx-cli 提供了最关键的两样东西：完整的历史上下文，以及持�
 
 ### 从 Release 下载（推荐）
 
-前往 [Releases](https://github.com/pandorafuture/wx-cli/releases/latest) 下载预编译二进制（macOS arm64），或使用命令行：
+前往 [Releases](https://github.com/basionwang-bot/wechat-agent-cli/releases/latest) 下载预编译二进制（macOS arm64），或使用命令行：
 
 ```bash
 # 下载最新 release
-curl -fSL "$(curl -fsSL https://api.github.com/repos/pandorafuture/wx-cli/releases/latest \
+curl -fSL "$(curl -fsSL https://api.github.com/repos/basionwang-bot/wechat-agent-cli/releases/latest \
   | grep -o '"browser_download_url": "[^"]*macos-arm64[^"]*"' \
   | cut -d'"' -f4)" -o wx-cli.tar.gz
 tar xzf wx-cli.tar.gz
@@ -95,13 +95,25 @@ source ~/.zshrc
 wx-cli --version
 ```
 
-### 让 Agent 直接使用
+### 让 Codex 直接使用（推荐）
 
-本项目提供 [Agent Skill](https://skills.sh)。安装后，Claude Code、Codex、Cursor 等 Agent 可以直接理解 wx-cli 的能力，并帮你读取历史消息、搜索聊天和订阅新消息：
+这是面向普通用户最短的路径：克隆仓库后，用 Codex 桌面版打开该文件夹，或在文件夹中运行 `codex`。仓库内置的 `.agents/skills/wx-cli` 会被 Codex 自动发现；不需要另装 Skill 管理器。
 
 ```bash
-npx skills add pandorafuture/wx-cli
+git clone https://github.com/basionwang-bot/wechat-agent-cli.git
+cd wechat-agent-cli
+codex
 ```
+
+然后直接对 Codex 说：
+
+> 使用 `$wx-cli` 帮我完成首次检查和初始化。先检查环境和隐私边界，再在需要重启微信或修改系统权限前征求我的确认。
+
+Codex 会在仓库内构建 `wx-cli`、运行环境检查，并在首次读取前说明所需操作。请准备好 Rust 工具链（`cargo --version` 可检查）；若尚未安装，Codex 会说明安装步骤。也可以在 Codex 中打开 **Skills** 后手动选择 `wx-cli`。
+
+**隐私与授权：** 仅处理你本人有权访问的微信数据。数据库密钥、解密缓存、媒体与导出内容默认仅保留在本机；不要将它们提交到 Git、粘贴到聊天中或上传给第三方。首次 `key extract` 会临时启动一个微信影子副本并重新打开微信，Codex 应在执行前征得你的确认。
+
+本仓库的 Skill 同样遵循开放 Agent Skills 格式；其他支持该格式的编码 Agent 可按各自的本地 Skill 目录安装使用。
 
 ## 使用
 
@@ -271,3 +283,7 @@ wx-cli/
 - `wx-cli key list` 确认密钥正确
 - `wx-cli info <db>` 检查文件是否为加密状态
 - 确认 WeChat 版本在 4.1.7.x、4.1.8.x 或实验性支持的 4.1.12.x 范围内。若 4.1.12 的 HMAC 校验失败，说明加密布局已变化，不应继续使用该密钥。
+
+## 致谢
+
+本项目基于 [pandorafuture/wx-cli](https://github.com/pandorafuture/wx-cli) 发展而来，并继续按 MIT 许可证发布；原始版权与许可证声明保留在 [LICENSE](LICENSE)。

@@ -1,6 +1,6 @@
 ---
 name: wx-cli
-description: Use when the user asks about their WeChat messages, contacts, conversations, chat history, or needs to decrypt/search WeChat data. Provides structured CLI commands for querying encrypted WeChat macOS databases.
+description: Use when the user asks about their WeChat messages, contacts, conversations, chat history, or needs to decrypt, search, or monitor their local WeChat data on macOS. Provides safe, structured CLI workflows for Codex.
 ---
 
 # wx-cli — WeChat 数据查询工具
@@ -10,6 +10,18 @@ description: Use when the user asks about their WeChat messages, contacts, conve
 `wx-cli` 解密并查询 WeChat macOS 加密数据库。零参数即可运行——自动检测账号、密钥和数据目录。
 
 **核心原则：** 用 `--format json` 获取结构化数据供分析；用默认 text 格式展示给用户。
+
+## Codex 首次使用协议
+
+本 Skill 随仓库提供，供 Codex 在打开本仓库时自动发现。执行任何读取操作前，按以下顺序处理：
+
+1. 确认运行环境是 **macOS Apple Silicon**，且用户有权访问该台电脑和其中的微信数据；目前不支持 Windows。
+2. 在仓库根目录运行 `cargo build --release`。在二进制尚未安装到 PATH 时，将下文所有 `wx-cli ...` 命令替换为 `./target/release/wx-cli ...`；不要要求用户先手动配置 PATH。
+3. 先运行 `wx-cli status` 与 `wx-cli doctor`。若依赖缺失，解释 `doctor --fix` 给出的命令及其作用，不要擅自执行需要密码、开发者权限或系统设置变更的命令。
+4. 第一次运行 `wx-cli key extract` 前，明确告知用户：该流程会启动临时微信影子副本并重新打开微信；只修改缓存中的副本，不修改官方 `/Applications/WeChat.app`。取得用户确认后才继续。
+5. 密钥、解密数据库、媒体和导出内容均是高度敏感的本地数据。不要把它们写入仓库、日志、聊天回复或外部服务；不要启动非本机监听地址，也不要导出/读取超出用户明确指定范围的会话。
+
+**默认最小化读取：** 先用 `sessions`、`contacts --search` 或限制为 `--limit 20` 的查询确认范围。只有用户明确要求时才使用 `--all`、`export`、`--show-hidden` 或 `server run --host 0.0.0.0`。用户设置了联系人隐藏规则时，绝不主动绕过它。
 
 ## When to Use
 

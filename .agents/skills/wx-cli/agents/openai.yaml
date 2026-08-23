@@ -1,0 +1,5 @@
+interface:
+  display_name: "wx-cli"
+  short_description: "Safely read and search local WeChat data on macOS"
+  brand_color: "#07C160"
+  default_prompt: "Help me safely initialize wx-cli, verify my Mac environment, and then query only the WeChat data I explicitly request."

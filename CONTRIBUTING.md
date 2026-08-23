@@ -6,8 +6,8 @@ Contributions are welcome! Here's how to get started.
 
 ```bash
 # Clone the repo
-git clone https://github.com/pandorafuture/wx-cli.git
-cd wx-cli
+git clone https://github.com/basionwang-bot/wechat-agent-cli.git
+cd wechat-agent-cli
 
 # Build
 cargo build
@@ -29,7 +29,7 @@ cargo clippy -- -D warnings
 
 ## Bug Reports
 
-Open an [issue](https://github.com/pandorafuture/wx-cli/issues) with:
+Open an [issue](https://github.com/basionwang-bot/wechat-agent-cli/issues) with:
 
 - wx-cli version (`wx-cli --version`)
 - macOS version
