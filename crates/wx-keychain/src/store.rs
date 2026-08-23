@@ -1,9 +1,13 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
 use crate::error::KeychainError;
 use wx_decrypt::{EncKeyPair, KeyMaterial};
@@ -99,11 +103,26 @@ impl KeyStore {
             .map_err(|e| KeychainError::Store(format!("failed to serialize: {}", e)))?;
 
         let tmp_path = path.with_extension("toml.tmp");
+        #[cfg(unix)]
+        {
+            let mut tmp_file = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&tmp_path)?;
+            tmp_file.write_all(content.as_bytes())?;
+            tmp_file.sync_all()?;
+        }
+        #[cfg(not(unix))]
         fs::write(&tmp_path, &content)?;
         fs::rename(&tmp_path, path).inspect_err(|_| {
             // Clean up the temp file on rename failure.
             let _ = fs::remove_file(&tmp_path);
         })?;
+
+        #[cfg(unix)]
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
 
         wx_paths::sudo::chown_to_sudo_user(path);
         if !parent_existed {

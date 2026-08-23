@@ -69,16 +69,16 @@ description: Use when the user asks about their WeChat messages, contacts, conve
 
 ## 前置条件
 
-密钥提取**需要 SIP 禁用**，通常不需要 sudo。SIP enabled 时 `task_for_pid` 被内核拒绝（kern_return=5），即使 root 也不行。检查 SIP 状态：`csrutil status`。禁用需在 Recovery Mode 执行 `csrutil disable`。
+默认 `key extract` 使用临时、可丢弃的 WeChat 影子副本，**SIP 可以保持开启**，通常不需要 sudo。工具只给缓存中的副本加入 `get-task-allow`，捕获完成后自动删除副本并重开官方 WeChat；`/Applications/WeChat.app` 不会被修改。WeChat 4.1.12.x 以实验方式允许提取，但仅当捕获到的 passphrase 通过数据库首页 HMAC 校验时才会保存。旧版 `key scan` 直接扫描官方进程，仍要求 SIP 禁用。
 
 ## 常用工作流
 
 ### 0. 首次使用：提取密钥并解密
 
-WeChat 数据库是加密的，查询前必须先有密钥。**需要 SIP 禁用**（SIP enabled 时 `task_for_pid` 被内核拒绝）：
+WeChat 数据库是加密的，查询前必须先有密钥。默认影子模式无需禁用 SIP：
 
 ```bash
-# LLDB hook 提取密钥 — 会重启 WeChat，需要 LLDB + python3，通常不需要 sudo
+# LLDB hook + 临时影子副本；会重启 WeChat，需要 LLDB + python3
 wx-cli key extract --timeout 120
 ```
 
@@ -296,7 +296,7 @@ wx-cli key list                         # 3. 验证密钥
 wx-cli sessions                         # 4. 重试查询
 ```
 
-**`task_for_pid failed (kern_return=5)`** — SIP 启用，需在 Recovery Mode 执行 `csrutil disable`。
+**`task_for_pid failed (kern_return=5)`** — 当前命令正在直接挂载官方 hardened app。改用默认 `wx-cli key extract`（不要加 `--direct`）；只有旧版 `key scan` 才要求关闭 SIP。
 
 **`warning: ffmpeg not found`** — 安装 ffmpeg：`brew install ffmpeg`，或 `FFMPEG_PATH=/path/to/ffmpeg wx-cli ...`
 

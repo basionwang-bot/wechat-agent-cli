@@ -3,11 +3,18 @@ use std::process::Command;
 
 use crate::error::KeychainError;
 
-pub const SUPPORTED_VERSION: &str = "4.1.8.21";
+/// Most recent WeChat version allowed to attempt LLDB extraction.
+///
+/// A successful extraction is still gated by the first-page database HMAC
+/// validation in `lldb::capture_key`; this value is not a crypto bypass.
+pub const SUPPORTED_VERSION: &str = "4.1.12";
 
 /// Version prefixes accepted for LLDB key extraction.
-/// Encryption params (PBKDF2-HMAC-SHA512, 256K iterations) are identical across these versions.
-const EXTRACTION_VERSION_PREFIXES: &[&str] = &["4.1.7", "4.1.8"];
+///
+/// 4.1.12 uses the same LLDB hook target as the earlier 4.1 releases. The
+/// captured raw key must still validate against the encrypted database before
+/// it can be stored or used, so an incompatible crypto layout fails closed.
+const EXTRACTION_VERSION_PREFIXES: &[&str] = &["4.1.7", "4.1.8", "4.1.12"];
 
 /// Check whether a version string is compatible with our LLDB key extraction.
 fn is_extraction_compatible(version: &str) -> bool {
@@ -142,24 +149,51 @@ pub fn config_dir() -> Result<PathBuf, KeychainError> {
     Ok(ap.config_dir())
 }
 
-/// Default xwechat_files base path.
-fn default_xwechat_files_base() -> Result<PathBuf, KeychainError> {
+/// Known xwechat_files roots for the direct-download macOS client.
+///
+/// Newer WeChat releases can store data in the application group container;
+/// earlier releases used the app's Documents container. Keep this bounded to
+/// the two documented sandbox roots rather than scanning a user's home
+/// directory for chat data.
+pub fn wechat_data_roots() -> Result<Vec<PathBuf>, KeychainError> {
     let ap = wx_paths::AppPaths::new().map_err(|e| KeychainError::Other(e.to_string()))?;
-    Ok(ap
-        .home()
-        .join("Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files"))
+    let home = ap.home();
+    Ok(vec![
+        home.join("Library/Group Containers/5A4RE8SF68.com.tencent.xinWeChat/xwechat_files"),
+        home.join("Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files"),
+    ])
 }
 
 /// Detect account directories from the filesystem (without WeChat running).
-///
-/// Scans `~/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/`
-/// for subdirectories containing `db_storage/message/message_0.db`.
 pub fn find_account_dirs() -> Result<Vec<AccountDirInfo>, KeychainError> {
-    let base = default_xwechat_files_base()?;
-    if !base.exists() {
-        return Ok(vec![]);
+    let mut accounts = Vec::new();
+    let mut access_error: Option<(PathBuf, std::io::Error)> = None;
+
+    for base in wechat_data_roots()? {
+        match find_account_dirs_under(&base) {
+            Ok(mut found) => accounts.append(&mut found),
+            Err(KeychainError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(KeychainError::Io(error))
+                if error.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                if access_error.is_none() {
+                    access_error = Some((base, error));
+                }
+            }
+            Err(error) => return Err(error),
+        }
     }
-    find_account_dirs_under(&base)
+
+    if accounts.is_empty() {
+        if let Some((path, error)) = access_error {
+            return Err(KeychainError::WeChatDataAccess {
+                path: path.display().to_string(),
+                reason: error.to_string(),
+            });
+        }
+    }
+
+    Ok(accounts)
 }
 
 /// Detect account directories under a specified root path.
@@ -433,6 +467,28 @@ mod tests {
     #[test]
     fn test_extract_base_wxid_wxid_test_not_stripped() {
         assert_eq!(extract_base_wxid("wxid_test"), "wxid_test");
+    }
+
+    #[test]
+    fn test_extraction_version_compatibility_includes_4_1_12() {
+        assert!(is_extraction_compatible("4.1.7.31"));
+        assert!(is_extraction_compatible("4.1.8.21"));
+        assert!(is_extraction_compatible("4.1.12"));
+        assert!(is_extraction_compatible("4.1.12.3"));
+        assert!(!is_extraction_compatible("4.1.11"));
+        assert!(!is_extraction_compatible("5.0.0"));
+    }
+
+    #[test]
+    fn test_wechat_data_roots_include_group_and_legacy_containers() {
+        let roots = wechat_data_roots().unwrap();
+        assert_eq!(roots.len(), 2);
+        assert!(roots[0]
+            .to_string_lossy()
+            .ends_with("Library/Group Containers/5A4RE8SF68.com.tencent.xinWeChat/xwechat_files"));
+        assert!(roots[1]
+            .to_string_lossy()
+            .ends_with("Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files"));
     }
 
     #[test]

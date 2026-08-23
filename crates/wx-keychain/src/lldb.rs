@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -21,6 +22,14 @@ pub struct CaptureResult {
     pub matched_account: AccountDirInfo,
 }
 
+fn redact_diagnostic_line(line: &str) -> String {
+    if line.trim_start().starts_with("Password:") {
+        "  Password: [REDACTED]".to_string()
+    } else {
+        line.to_string()
+    }
+}
+
 /// Run the full LLDB key capture flow against all known account directories.
 ///
 /// 1. Read salts from ALL account `message_0.db` files.
@@ -36,6 +45,16 @@ pub struct CaptureResult {
 pub async fn capture_key(
     accounts: &[AccountDirInfo],
     capture_timeout: Duration,
+) -> Result<CaptureResult, KeychainError> {
+    capture_key_from_app(accounts, capture_timeout, None).await
+}
+
+/// Run LLDB capture while launching either the official WeChat bundle or an
+/// explicitly supplied disposable shadow bundle.
+pub async fn capture_key_from_app(
+    accounts: &[AccountDirInfo],
+    capture_timeout: Duration,
+    wechat_app: Option<&Path>,
 ) -> Result<CaptureResult, KeychainError> {
     if accounts.is_empty() {
         return Err(KeychainError::Other(
@@ -91,7 +110,30 @@ pub async fn capture_key(
 
     // Brief pause then open WeChat.
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let _ = Command::new("open").arg("-a").arg("WeChat").output();
+    let mut open = Command::new("open");
+    if let Some(app) = wechat_app {
+        open.arg(app);
+    } else {
+        open.arg("-a").arg("WeChat");
+    }
+    let open_output = open.output()?;
+    if !open_output.status.success() {
+        let detail = String::from_utf8_lossy(&open_output.stderr)
+            .trim()
+            .to_string();
+        let _ = lldb.kill().await;
+        return Err(KeychainError::Other(format!(
+            "failed to open WeChat{}: {}",
+            wechat_app
+                .map(|path| format!(" shadow app {}", path.display()))
+                .unwrap_or_default(),
+            if detail.is_empty() {
+                open_output.status.to_string()
+            } else {
+                detail
+            }
+        )));
+    }
 
     eprintln!("Waiting for WeChat to start and trigger PBKDF2 calls...");
     eprintln!("Please log in to WeChat when prompted.");
@@ -120,7 +162,10 @@ pub async fn capture_key(
                 Err(e) => break Err(KeychainError::Other(format!("read error: {e}"))),
             };
 
-            output_lines.push(line.clone());
+            // The LLDB transport includes raw key material. It is needed in
+            // memory below for HMAC validation, but diagnostic files must
+            // never retain it.
+            output_lines.push(redact_diagnostic_line(&line));
 
             if let Some(caps) = re_header.captures(&line) {
                 let count: u32 = caps[1].parse().unwrap_or(0);
@@ -209,5 +254,24 @@ pub async fn capture_key(
         Err(_) => Err(KeychainError::CaptureTimeout {
             seconds: capture_timeout.as_secs(),
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_diagnostic_line;
+
+    #[test]
+    fn redacts_lldb_password_lines() {
+        assert_eq!(
+            redact_diagnostic_line("  Password: deadbeef"),
+            "  Password: [REDACTED]"
+        );
+    }
+
+    #[test]
+    fn preserves_non_secret_lldb_diagnostics() {
+        let line = "[PBKDF2 #1] PRF=SHA512 rounds=256000 pwdLen=32 saltLen=16";
+        assert_eq!(redact_diagnostic_line(line), line);
     }
 }

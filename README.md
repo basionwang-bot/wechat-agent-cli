@@ -38,16 +38,18 @@ wx-cli 提供了最关键的两样东西：完整的历史上下文，以及持�
 ## 支持范围
 
 - **平台**：macOS（arm64 / Apple Silicon）
-- **WeChat 版本**：4.1.7.x / 4.1.8.x
+- **WeChat 版本**：4.1.7.x / 4.1.8.x，以及实验性支持的 4.1.12.x。4.1.12 的密钥提取必须通过数据库首页 HMAC 校验后才会保存，校验失败即安全退出。
 
 ## 前置条件
 
-密钥提取**需要 SIP 关闭**（SIP enabled 时 `task_for_pid` 被内核拒绝，即使 root 也不行），通常不需要 sudo。如果你已有密钥，可以跳过 SIP 要求，直接用 `key set` 手动录入。
+默认的 `key extract` **不需要关闭 SIP，也不需要 sudo**。它会在 wx-cli 缓存中创建一个临时的 WeChat 影子副本，只给副本加入本地调试权限；捕获完成后自动删除副本并重新打开 `/Applications/WeChat.app`。官方应用的文件和 Tencent 签名不会被修改。
+
+旧版 `key scan` 直接扫描官方进程内存，仍然要求 SIP 关闭；4.1.x 推荐使用默认的 `key extract`。
 
 `key extract`（LLDB 方式）还需要：
 
 1. `sudo DevToolsSecurity -enable`
-2. `sudo dscl . append /Groups/_developer GroupMembership $USER`
+2. `sudo dscl . -append /Groups/_developer GroupMembership $USER`
 3. `xcode-select --install`（提供 `lldb` 和 `python3`）
 
 ## 安装
@@ -106,21 +108,24 @@ npx skills add pandorafuture/wx-cli
 ### 1. 检查环境
 
 ```bash
-wx-cli doctor       # 检查 SIP、DevToolsSecurity、_developer 组、LLDB/python3
+wx-cli doctor       # 检查 SIP 兼容性、DevToolsSecurity、_developer 组、LLDB/python3
 wx-cli status       # 查看 WeChat 运行状态和所有账号密钥/缓存状态
 ```
 
 ### 2. 提取密钥
 
 ```bash
-# LLDB hook 提取密钥 — 会重启 WeChat，通常不需要 sudo
+# LLDB hook + 临时影子副本提取密钥；SIP 可保持开启
 wx-cli key extract --timeout 120
+
+# 仅当官方 App 已可调试或 SIP 已关闭时，才跳过影子副本
+wx-cli key extract --direct --timeout 120
 
 # 查看已保存的密钥
 wx-cli key list
 ```
 
-`key extract` 通过 LLDB hook 捕获 PBKDF2 调用获取原始密钥，覆盖所有数据库。
+`key extract` 通过 LLDB hook 捕获 PBKDF2 调用获取账号级 passphrase，并用目标数据库首页 HMAC 校验；验证成功后才保存。影子副本位于 wx-cli 缓存内，流程结束即删除。
 
 手动设置密钥：
 
@@ -255,14 +260,14 @@ wx-cli/
 
 - 确认 WeChat 已弹出登录界面并完成登录
 - 增加超时：`--timeout 300`
-- 检查日志：`$TMPDIR/wx-cli/lldb/wx_cli_lldb_output.txt`
+- 检查日志：`$TMPDIR/wx-cli/lldb/wechat_lldb_output.txt`（密钥行会被脱敏）
 
-### SIP / DevToolsSecurity 报错
+### 调试权限 / DevToolsSecurity 报错
 
-密钥提取需要 SIP 关闭。重启进入恢复模式执行 `csrutil disable`，然后运行 `wx-cli doctor` 逐项检查。
+默认影子模式允许 SIP 保持开启。先运行 `wx-cli doctor`，确认 DevToolsSecurity、`_developer` 组、LLDB 和 Python 均通过。只有旧版 `key scan` 或显式 `key extract --direct` 仍被官方 hardened runtime 拒绝时，才需要改用默认影子模式；无需进入恢复模式。
 
 ### 解密后数据库无法打开
 
 - `wx-cli key list` 确认密钥正确
 - `wx-cli info <db>` 检查文件是否为加密状态
-- 确认 WeChat 版本在 4.1.7.x / 4.1.8.x 范围内
+- 确认 WeChat 版本在 4.1.7.x、4.1.8.x 或实验性支持的 4.1.12.x 范围内。若 4.1.12 的 HMAC 校验失败，说明加密布局已变化，不应继续使用该密钥。

@@ -525,11 +525,14 @@ impl From<SortOrderArg> for wx_db::SortOrder {
 
 #[derive(Subcommand)]
 enum KeyAction {
-    /// Extract key via LLDB (requires SIP disabled, auto-detects current account)
+    /// Extract key via LLDB using a disposable shadow app (SIP may stay enabled)
     Extract {
         /// Timeout in seconds for LLDB capture
         #[arg(long, default_value = "120")]
         timeout: u64,
+        /// Attach to the installed app directly instead of using a disposable shadow copy
+        #[arg(long)]
+        direct: bool,
     },
     /// List stored keys
     List,
@@ -570,7 +573,7 @@ async fn main() {
 
     let result = match cli.command {
         Commands::Key { action } => match action {
-            KeyAction::Extract { timeout: t } => cmd::key::cmd_key_extract(t).await,
+            KeyAction::Extract { timeout: t, direct } => cmd::key::cmd_key_extract(t, direct).await,
             KeyAction::List => cmd::key::cmd_key_list(),
             KeyAction::Set { account, hex_key } => cmd::key::cmd_key_set(&account, &hex_key),
             KeyAction::SetImage { account, image_key } => {

@@ -2,7 +2,17 @@ use std::time::Duration;
 
 use crate::util::{lookup_or_resolve_nickname, parse_hex_key_32};
 
-pub async fn cmd_key_extract(timeout_secs: u64) -> Result<(), Box<dyn std::error::Error>> {
+fn redact_secret(secret: &str) -> String {
+    if secret.len() <= 8 {
+        return "[REDACTED]".to_string();
+    }
+    format!("{}…{}", &secret[..4], &secret[secret.len() - 4..])
+}
+
+pub async fn cmd_key_extract(
+    timeout_secs: u64,
+    direct: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("Running pre-flight checks...");
     wx_keychain::preflight_checks()?;
     eprintln!("  All checks passed.");
@@ -34,13 +44,45 @@ pub async fn cmd_key_extract(timeout_secs: u64) -> Result<(), Box<dyn std::error
         store.save_default()?;
     }
 
-    let result = wx_keychain::capture_key(&accounts, Duration::from_secs(timeout_secs)).await?;
+    #[cfg(target_os = "macos")]
+    let shadow = if direct {
+        eprintln!("Using the installed WeChat app directly.");
+        None
+    } else {
+        eprintln!("Preparing a disposable WeChat shadow app (SIP remains enabled)...");
+        Some(wx_keychain::ShadowWeChat::prepare()?)
+    };
+
+    #[cfg(not(target_os = "macos"))]
+    let shadow: Option<()> = None;
+
+    #[cfg(target_os = "macos")]
+    let app_path = shadow.as_ref().map(|copy| copy.app_path());
+    #[cfg(not(target_os = "macos"))]
+    let app_path = None;
+
+    let capture =
+        wx_keychain::capture_key_from_app(&accounts, Duration::from_secs(timeout_secs), app_path)
+            .await;
+
+    #[cfg(target_os = "macos")]
+    if let Some(copy) = &shadow {
+        eprintln!("Removing the shadow app and reopening official WeChat...");
+        let cleanup = copy.cleanup();
+        if let Err(cleanup_error) = cleanup {
+            if capture.is_ok() {
+                return Err(cleanup_error.into());
+            }
+            eprintln!("  Warning: shadow cleanup failed: {cleanup_error}");
+        }
+    }
+
+    let result = capture?;
 
     let matched = &result.matched_account;
     let hex_key = hex::encode(result.raw_key);
     eprintln!("Key captured after {} PBKDF2 calls.", result.call_count);
     eprintln!("Matched account: {}", matched.account_id);
-    println!("{hex_key}");
 
     let nickname = wx_keychain::resolve_nickname(
         &matched.data_dir,
@@ -155,14 +197,6 @@ pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
             pairs.len(),
             if pairs.len() == 1 { "" } else { "s" }
         );
-        for pair in pairs {
-            println!(
-                "{}\t{}\t{}",
-                matched.account_id,
-                hex::encode(pair.key),
-                hex::encode(pair.salt)
-            );
-        }
     }
 
     store.save_default()?;
@@ -218,16 +252,16 @@ pub fn cmd_key_list() -> Result<(), Box<dyn std::error::Error>> {
         };
 
         let display_key = if !key.data_key.is_empty() {
-            key.data_key.clone()
+            redact_secret(&key.data_key)
         } else if enc_count > 0 {
             let first = &key.enc_keys[0].enc_key;
             if enc_count > 1 {
-                format!("{} (+{} more)", first, enc_count - 1)
+                format!("{} (+{} more)", redact_secret(first), enc_count - 1)
             } else {
-                first.clone()
+                redact_secret(first)
             }
         } else if let Some(ref ek) = key.enc_key {
-            ek.clone()
+            redact_secret(ek)
         } else {
             "(no key)".to_string()
         };
@@ -274,4 +308,19 @@ pub fn cmd_key_set_image(account: &str, image_key: &str) -> Result<(), Box<dyn s
     store.save_default()?;
     eprintln!("Image AES key saved for {account}.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_secret;
+
+    #[test]
+    fn redacts_secret_without_losing_its_fingerprint() {
+        assert_eq!(redact_secret("0123456789abcdef"), "0123…cdef");
+    }
+
+    #[test]
+    fn fully_redacts_short_values() {
+        assert_eq!(redact_secret("short"), "[REDACTED]");
+    }
 }

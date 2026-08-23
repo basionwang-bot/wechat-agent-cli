@@ -5,11 +5,13 @@ pub mod mach_vm;
 pub mod nickname;
 pub mod process;
 pub mod script;
+#[cfg(target_os = "macos")]
+pub mod shadow;
 pub mod store;
 
 pub use account_id::AccountId;
 pub use error::KeychainError;
-pub use lldb::{capture_key, CaptureResult};
+pub use lldb::{capture_key, capture_key_from_app, CaptureResult};
 #[cfg(target_os = "macos")]
 pub use mach_vm::{capture_key_mach, MachCaptureResult};
 pub use nickname::resolve_nickname;
@@ -17,9 +19,11 @@ pub use process::config_dir;
 pub use process::detect_active_account;
 pub use process::{
     ensure_supported_wechat_version, extract_base_wxid, find_account_dirs, find_account_dirs_under,
-    find_wechat_pid, is_xwechat_files_root, AccountDirInfo, ActiveAccount, DetectionSource,
-    SUPPORTED_VERSION,
+    find_wechat_pid, is_xwechat_files_root, wechat_data_roots, AccountDirInfo, ActiveAccount,
+    DetectionSource, SUPPORTED_VERSION,
 };
+#[cfg(target_os = "macos")]
+pub use shadow::ShadowWeChat;
 pub use store::{AccountKey, EncKeyEntry, KeyStore};
 pub use wx_decrypt::read_db_salt;
 
@@ -54,6 +58,37 @@ pub fn check_sip() -> PreflightCheck {
         } else {
             Some("csrutil disable  # run in Recovery Mode".into())
         },
+    }
+}
+
+/// SIP status for the default disposable-shadow LLDB flow.
+///
+/// The shadow app is ad-hoc signed with `get-task-allow`, so enabled SIP is a
+/// supported and preferred state. The legacy Mach VM scanner still calls
+/// `check_sip()` directly because that command has different requirements.
+pub fn check_sip_shadow_compatible() -> PreflightCheck {
+    let sip = check_sip();
+    if sip.passed {
+        PreflightCheck {
+            name: "SIP",
+            passed: true,
+            detail: "SIP is disabled (shadow extraction also works)".into(),
+            fix_cmd: None,
+        }
+    } else if sip.detail == "SIP is enabled" {
+        PreflightCheck {
+            name: "SIP",
+            passed: true,
+            detail: "SIP is enabled (supported by disposable shadow extraction)".into(),
+            fix_cmd: None,
+        }
+    } else {
+        PreflightCheck {
+            name: "SIP",
+            passed: false,
+            detail: sip.detail,
+            fix_cmd: None,
+        }
     }
 }
 
@@ -163,7 +198,7 @@ pub fn check_binary(name: &'static str, version_flag: &str) -> PreflightCheck {
 /// 运行所有前置条件检查，返回结果列表。
 pub fn all_preflight_checks() -> Vec<PreflightCheck> {
     vec![
-        check_sip(),
+        check_sip_shadow_compatible(),
         check_dev_tools_security(),
         check_developer_group(),
         check_binary("lldb", "--version"),
@@ -173,13 +208,15 @@ pub fn all_preflight_checks() -> Vec<PreflightCheck> {
 
 /// Pre-flight checks before key extraction.
 ///
-/// Verifies: SIP disabled, DevToolsSecurity enabled, _developer group membership,
-/// LLDB and python3 available.
+/// Verifies the requirements for disposable-shadow LLDB extraction.
+///
+/// SIP may remain enabled; the legacy Mach VM scanner performs its own stricter
+/// SIP check.
 pub fn preflight_checks() -> Result<(), KeychainError> {
     for check in all_preflight_checks() {
         if !check.passed {
             return Err(match check.name {
-                "SIP disabled" => KeychainError::SipEnabled,
+                "SIP" => KeychainError::Other(check.detail),
                 "DevToolsSecurity" => KeychainError::DevToolsSecurityDisabled,
                 "_developer group" => {
                     let user = std::env::var("SUDO_USER")

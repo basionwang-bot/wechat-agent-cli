@@ -10,30 +10,31 @@ pub fn cmd_status() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Account directories
-    let accounts = wx_keychain::find_account_dirs().unwrap_or_default();
     let store = wx_keychain::KeyStore::load_default().unwrap_or_default();
 
-    if accounts.is_empty() {
-        println!("Accounts: (none found)");
-    } else {
-        println!("Accounts:");
-        for a in &accounts {
-            let key_entry = store.get(&a.account_id);
-            let has_key = key_entry.is_some();
+    match wx_keychain::find_account_dirs() {
+        Ok(accounts) if accounts.is_empty() => println!("Accounts: (none found)"),
+        Ok(accounts) => {
+            println!("Accounts:");
+            for a in &accounts {
+                let key_entry = store.get(&a.account_id);
+                let has_key = key_entry.is_some();
 
-            // Display name from KeyStore
-            let display = key_entry
-                .and_then(|k| k.nickname.as_deref())
-                .map(|n| format!(" ({n})"))
-                .unwrap_or_default();
+                // Display name from KeyStore
+                let display = key_entry
+                    .and_then(|k| k.nickname.as_deref())
+                    .map(|n| format!(" ({n})"))
+                    .unwrap_or_default();
 
-            let key_icon = if has_key { "\u{2705}" } else { "\u{2717}" };
+                let key_icon = if has_key { "\u{2705}" } else { "\u{2717}" };
 
-            // Cache status
-            let cache_info = cache_status(&a.account_id);
+                // Cache status
+                let cache_info = cache_status(&a.account_id);
 
-            println!("  {}{display}  key {key_icon}  {cache_info}", a.account_id,);
+                println!("  {}{display}  key {key_icon}  {cache_info}", a.account_id,);
+            }
         }
+        Err(error) => println!("Accounts: unavailable ({error})"),
     }
 
     // Paths summary
