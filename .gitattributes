@@ -1,0 +1,3 @@
+# 测试夹具按原始字节解析（内含带换行符的 XML 消息体），
+# 在 Windows 上必须以 LF 签出，否则 CRLF 会改变解析结果。
+crates/*/tests/fixtures/** text eol=lf

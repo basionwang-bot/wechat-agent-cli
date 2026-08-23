@@ -387,6 +387,9 @@ enc_keys = []
         // Temporarily override HOME so KeyStore::load_default() finds our temp store.
         let original_home = std::env::var("HOME").ok();
         std::env::set_var("HOME", tmp.path());
+        // Windows 上 HOME 无效，WX_CLI_HOME 是跨平台的重定向入口
+        let original_wx_home = std::env::var("WX_CLI_HOME").ok();
+        std::env::set_var("WX_CLI_HOME", tmp.path());
         // Unset SUDO_USER to avoid getpwnam path
         let original_sudo = std::env::var("SUDO_USER").ok();
         std::env::remove_var("SUDO_USER");
@@ -396,6 +399,10 @@ enc_keys = []
         // Restore env
         if let Some(h) = original_home {
             std::env::set_var("HOME", h);
+        }
+        match original_wx_home {
+            Some(v) => std::env::set_var("WX_CLI_HOME", v),
+            None => std::env::remove_var("WX_CLI_HOME"),
         }
         if let Some(s) = original_sudo {
             std::env::set_var("SUDO_USER", s);

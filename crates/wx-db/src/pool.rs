@@ -228,6 +228,9 @@ mod tests {
         assert_eq!(call_count.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
+    // Windows 不允许删除仍被打开的文件（ERROR_SHARING_VIOLATION），
+    // “文件被外部删除后重开”的场景在 Windows 上不存在，故跳过。
+    #[cfg(not(windows))]
     #[test]
     fn reopen_fts_after_file_deleted() {
         let tmp = TempDir::new().unwrap();
@@ -249,6 +252,8 @@ mod tests {
         );
     }
 
+    // 同上：Windows 下文件被打开期间无法删除/替换，该场景不成立。
+    #[cfg(not(windows))]
     #[test]
     fn reopen_fts_after_file_replaced() {
         let tmp = TempDir::new().unwrap();

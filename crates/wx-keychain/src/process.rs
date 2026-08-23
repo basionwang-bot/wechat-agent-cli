@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Command;
 
 use crate::error::KeychainError;
@@ -17,7 +18,7 @@ pub const SUPPORTED_VERSION: &str = "4.1.12";
 const EXTRACTION_VERSION_PREFIXES: &[&str] = &["4.1.7", "4.1.8", "4.1.12"];
 
 /// Check whether a version string is compatible with our LLDB key extraction.
-fn is_extraction_compatible(version: &str) -> bool {
+pub(crate) fn is_extraction_compatible(version: &str) -> bool {
     EXTRACTION_VERSION_PREFIXES
         .iter()
         .any(|prefix| version == *prefix || version.starts_with(&format!("{prefix}.")))
@@ -92,6 +93,7 @@ pub fn extract_base_wxid_for_account_dir_under_root(
 ///
 /// Uses `pgrep` to find the PID and checks the installed WeChat version.
 /// Does NOT use `lsof` — suitable for commands that only need PID + version.
+#[cfg(not(windows))]
 pub fn find_wechat_pid() -> Result<(u32, String), KeychainError> {
     let pgrep_output = Command::new("pgrep").args(["-x", "WeChat"]).output()?;
 
@@ -115,7 +117,22 @@ pub fn find_wechat_pid() -> Result<(u32, String), KeychainError> {
     Ok((pid, version))
 }
 
+/// Windows：通过 Toolhelp32 快照找到 Weixin.exe，并从进程 exe 读取版本。
+#[cfg(windows)]
+pub fn find_wechat_pid() -> Result<(u32, String), KeychainError> {
+    let proc = crate::process_win::find_weixin_process().ok_or(KeychainError::WeChatNotRunning)?;
+    let exe = crate::process_win::process_exe_path(proc.pid)
+        .ok_or(KeychainError::WeChatNotRunning)?;
+    let version = crate::process_win::exe_product_version(&exe)
+        .ok_or_else(|| KeychainError::Other("failed to read version from Weixin.exe".into()))?;
+    if !is_extraction_compatible(&version) {
+        return Err(KeychainError::UnsupportedVersion { version });
+    }
+    Ok((proc.pid, version))
+}
+
 /// Ensure the installed WeChat version matches the supported target.
+#[cfg(not(windows))]
 pub fn ensure_supported_wechat_version() -> Result<String, KeychainError> {
     let version = get_wechat_version()?;
     if !is_extraction_compatible(&version) {
@@ -124,7 +141,15 @@ pub fn ensure_supported_wechat_version() -> Result<String, KeychainError> {
     Ok(version)
 }
 
+/// Windows：只能从运行中的进程读版本；未运行视为 NotRunning
+///（密钥提取本来也要求进程在跑）。
+#[cfg(windows)]
+pub fn ensure_supported_wechat_version() -> Result<String, KeychainError> {
+    find_wechat_pid().map(|(_, version)| version)
+}
+
 /// Get WeChat version from the application bundle.
+#[cfg(not(windows))]
 fn get_wechat_version() -> Result<String, KeychainError> {
     let output = Command::new("defaults")
         .args([
@@ -155,6 +180,7 @@ pub fn config_dir() -> Result<PathBuf, KeychainError> {
 /// earlier releases used the app's Documents container. Keep this bounded to
 /// the two documented sandbox roots rather than scanning a user's home
 /// directory for chat data.
+#[cfg(not(windows))]
 pub fn wechat_data_roots() -> Result<Vec<PathBuf>, KeychainError> {
     let ap = wx_paths::AppPaths::new().map_err(|e| KeychainError::Other(e.to_string()))?;
     let home = ap.home();
@@ -162,6 +188,13 @@ pub fn wechat_data_roots() -> Result<Vec<PathBuf>, KeychainError> {
         home.join("Library/Group Containers/5A4RE8SF68.com.tencent.xinWeChat/xwechat_files"),
         home.join("Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files"),
     ])
+}
+
+/// Windows：从微信配置 ini / 默认位置探测 xwechat_files 候选根目录。
+#[cfg(windows)]
+pub fn wechat_data_roots() -> Result<Vec<PathBuf>, KeychainError> {
+    let ap = wx_paths::AppPaths::new().map_err(|e| KeychainError::Other(e.to_string()))?;
+    Ok(crate::process_win::data_root_candidates(ap.home()))
 }
 
 /// Detect account directories from the filesystem (without WeChat running).
@@ -228,11 +261,18 @@ pub fn is_xwechat_files_root(path: &Path) -> bool {
 ///
 /// Unlike `find_wechat_pid()`, this does NOT perform version validation,
 /// so it won't block commands (sessions, query, etc.) that don't depend on version.
+#[cfg(not(windows))]
 fn is_wechat_running() -> bool {
     Command::new("pgrep")
         .args(["-x", "WeChat"])
         .output()
         .is_ok_and(|o| o.status.success())
+}
+
+/// Windows：通过进程快照判断 Weixin.exe 是否在运行。
+#[cfg(windows)]
+fn is_wechat_running() -> bool {
+    crate::process_win::find_weixin_process().is_some()
 }
 
 /// Detect the currently active WeChat account.
@@ -480,6 +520,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(windows))]
     fn test_wechat_data_roots_include_group_and_legacy_containers() {
         let roots = wechat_data_roots().unwrap();
         assert_eq!(roots.len(), 2);

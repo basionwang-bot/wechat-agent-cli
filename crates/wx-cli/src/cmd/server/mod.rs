@@ -1,5 +1,7 @@
 pub mod manager;
 pub mod runtime;
+#[cfg(windows)]
+mod spawn_win;
 pub mod types;
 
 use runtime::RuntimeReporter;

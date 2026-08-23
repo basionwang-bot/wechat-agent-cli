@@ -212,6 +212,8 @@ fn after_sort_seq_applies_filter_before_limit() {
     assert_eq!(result.items[0].sort_seq, 500);
 }
 
+// Windows 不允许删除仍被连接池打开的文件，该场景在 Windows 上不成立。
+#[cfg(not(windows))]
 #[test]
 fn pooled_after_sort_seq_works_after_shard_file_removed() {
     let dir = create_anchor_fixture();
@@ -302,6 +304,7 @@ fn around_sort_seq_at_start() {
     assert_eq!(seqs, vec![100, 200, 300]);
 }
 
+#[cfg(not(windows))]
 #[test]
 fn pooled_around_sort_seq_works_after_shard_file_removed() {
     let dir = create_anchor_fixture();
@@ -395,6 +398,7 @@ fn around_server_id_cross_shard() {
     assert_eq!(seqs[4], 800);
 }
 
+#[cfg(not(windows))]
 #[test]
 fn pooled_around_server_id_works_after_shard_file_removed() {
     let dir = create_anchor_fixture();

@@ -364,6 +364,7 @@ fn command_without_local_account() -> (Command, TempDir) {
     let mut command = Command::new(bin());
     command
         .env("HOME", home.path())
+        .env("WX_CLI_HOME", home.path())
         .env_remove("WECHAT_CLI_DATA_DIR")
         .env_remove("WECHAT_CLI_ACCOUNT")
         .env_remove("WECHAT_CLI_KEY");

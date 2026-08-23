@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lru::LruCache;
+#[cfg(unix)]
 use tokio::signal::unix::SignalKind;
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -44,6 +45,24 @@ fn resolve_watch_mode(poll: bool, fsnotify: bool) -> wx_monitor::WatchMode {
     } else {
         wx_monitor::WatchMode::Auto
     }
+}
+
+#[cfg(unix)]
+async fn wait_for_shutdown_signal() {
+    let mut sigterm = tokio::signal::unix::signal(SignalKind::terminate())
+        .expect("failed to register SIGTERM handler");
+    let mut sigint = tokio::signal::unix::signal(SignalKind::interrupt())
+        .expect("failed to register SIGINT handler");
+    tokio::select! {
+        _ = sigterm.recv() => {},
+        _ = sigint.recv() => {},
+    }
+}
+
+#[cfg(windows)]
+async fn wait_for_shutdown_signal() {
+    // Windows 控制台进程没有 SIGTERM；Ctrl+C / 关闭控制台统一走 ctrl_c 事件
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -485,14 +504,7 @@ pub async fn cmd_serve(
     let shutdown_signal = shutdown.clone();
     axum::serve(listener, router)
         .with_graceful_shutdown(async move {
-            let mut sigterm = tokio::signal::unix::signal(SignalKind::terminate())
-                .expect("failed to register SIGTERM handler");
-            let mut sigint = tokio::signal::unix::signal(SignalKind::interrupt())
-                .expect("failed to register SIGINT handler");
-            tokio::select! {
-                _ = sigterm.recv() => {},
-                _ = sigint.recv() => {},
-            }
+            wait_for_shutdown_signal().await;
             eprintln!("\nShutting down...");
             shutdown_signal.cancel();
         })

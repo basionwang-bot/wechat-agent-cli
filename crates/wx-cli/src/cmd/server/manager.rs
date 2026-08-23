@@ -1,4 +1,6 @@
+#[cfg(not(windows))]
 use std::fs::OpenOptions;
+#[cfg(not(windows))]
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -257,77 +259,144 @@ fn validate_launch_config(config: &ServerLaunchConfig) -> Result<(), Box<dyn std
     Ok(())
 }
 
+/// server worker 子进程句柄的跨平台包装。
+enum WorkerChild {
+    #[cfg(not(windows))]
+    Std(Child),
+    #[cfg(windows)]
+    Raw(super::spawn_win::SpawnedProcess),
+}
+
+impl WorkerChild {
+    fn id(&self) -> u32 {
+        match self {
+            #[cfg(not(windows))]
+            Self::Std(c) => c.id(),
+            #[cfg(windows)]
+            Self::Raw(r) => r.id(),
+        }
+    }
+
+    /// 非阻塞检查退出状态，返回可展示的状态文本。
+    fn try_wait_text(&mut self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        match self {
+            #[cfg(not(windows))]
+            Self::Std(c) => Ok(c.try_wait()?.map(|s| s.to_string())),
+            #[cfg(windows)]
+            Self::Raw(r) => Ok(r.try_wait_exit()?.map(|c| format!("exit code {c:#x}"))),
+        }
+    }
+
+    fn kill(&mut self) {
+        match self {
+            #[cfg(not(windows))]
+            Self::Std(c) => {
+                let _ = c.kill();
+            }
+            #[cfg(windows)]
+            Self::Raw(r) => r.kill(),
+        }
+    }
+}
+
 fn spawn_worker(
     ap: &AppPaths,
     config: &ServerLaunchConfig,
     worker_id: &str,
     runtime_root: Option<&PathBuf>,
-) -> Result<Child, Box<dyn std::error::Error>> {
-    let stdout = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(ap.server_stdout_log())?;
-    let stderr = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(ap.server_stderr_log())?;
-
-    let mut command = Command::new(std::env::current_exe()?);
-    command
-        .arg("server")
-        .arg("_worker")
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(stdout))
-        .stderr(Stdio::from(stderr));
+) -> Result<WorkerChild, Box<dyn std::error::Error>> {
+    // 统一构建参数列表（两个平台各自的 spawn 方式不同）
+    let mut args: Vec<String> = vec!["server".into(), "_worker".into()];
 
     // Only pass --runtime-root when the user explicitly specified it.
     // In default mode, the worker calls AppPaths::new() and uses
     // platform-native paths (separate state and logs directories).
     if let Some(root) = runtime_root {
-        command.arg("--runtime-root").arg(root);
+        args.push("--runtime-root".into());
+        args.push(root.to_string_lossy().into_owned());
     }
 
-    command.arg("--worker-id").arg(worker_id);
+    args.push("--worker-id".into());
+    args.push(worker_id.to_string());
 
     if let Some(key) = &config.key {
-        command.arg("--key").arg(key);
+        args.push("--key".into());
+        args.push(key.clone());
     }
     if let Some(data_dir) = &config.data_dir {
-        command.arg("--data-dir").arg(data_dir);
+        args.push("--data-dir".into());
+        args.push(data_dir.to_string_lossy().into_owned());
     }
     if let Some(account) = &config.account {
-        command.arg("--account").arg(account);
+        args.push("--account".into());
+        args.push(account.clone());
     }
     if config.poll {
-        command.arg("--poll");
+        args.push("--poll".into());
     }
     if config.fsnotify {
-        command.arg("--fsnotify");
+        args.push("--fsnotify".into());
     }
-    command.arg("--poll-ms").arg(config.poll_ms.to_string());
-    command.arg("--host").arg(&config.host);
-    command.arg("--port").arg(config.port.to_string());
+    args.push("--poll-ms".into());
+    args.push(config.poll_ms.to_string());
+    args.push("--host".into());
+    args.push(config.host.clone());
+    args.push("--port".into());
+    args.push(config.port.to_string());
     if let Some(token) = &config.token {
-        command.arg("--token").arg(token);
+        args.push("--token".into());
+        args.push(token.clone());
     }
 
-    #[cfg(unix)]
+    #[cfg(not(windows))]
     {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
+        let stdout = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(ap.server_stdout_log())?;
+        let stderr = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(ap.server_stderr_log())?;
+
+        let mut command = Command::new(std::env::current_exe()?);
+        command
+            .args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(stdout))
+            .stderr(Stdio::from(stderr));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+
+        Ok(WorkerChild::Std(command.spawn()?))
     }
 
-    Ok(command.spawn()?)
+    // Windows：用句柄白名单 spawn，避免父进程从更上层继承的管道句柄泄漏进
+    // 常驻 worker（否则以管道捕获启动 `server run` 的调用方会永远等不到 EOF）。
+    #[cfg(windows)]
+    {
+        let spawned = super::spawn_win::spawn_detached(
+            &std::env::current_exe()?,
+            &args,
+            &ap.server_stdout_log(),
+            &ap.server_stderr_log(),
+        )?;
+        Ok(WorkerChild::Raw(spawned))
+    }
 }
 
 fn wait_for_worker_ready(
     ap: &AppPaths,
     _config: &ServerLaunchConfig,
-    child: &mut Child,
+    child: &mut WorkerChild,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
-        if let Some(status) = child.try_wait()? {
+        if let Some(status) = child.try_wait_text()? {
             return Err(format!(
                 "server worker exited early with {status}; inspect {}",
                 ap.server_stderr_log().display()
@@ -344,7 +413,7 @@ fn wait_for_worker_ready(
         std::thread::sleep(Duration::from_millis(100));
     }
 
-    let _ = child.kill();
+    child.kill();
     Err(format!(
         "server worker did not become ready within {:?}; inspect {}",
         START_TIMEOUT,

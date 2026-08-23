@@ -43,6 +43,8 @@ impl PlatformBaseDirs {
 
         #[cfg(target_os = "windows")]
         {
+            // Windows 分支用 dirs:: 目录，home 参数仅 macOS/Linux 使用
+            let _ = home;
             let config_root = dirs::config_dir()
                 .ok_or(PathsError::NoConfig)?
                 .join("wx-cli");
